@@ -1,3 +1,5 @@
+/***********************************/
+
 #include <limits.h>
 #include <math.h>
 #include <stdio.h>
@@ -22,23 +24,89 @@
 #include <butter/shader.h>
 #include <butter/types.h>
 
-#define enable_validation true
+/***********************************/
 
-typedef struct quad_vertex {
-  f32 x, y;
-  f32 u, v;
-} quad_vertex_t;
+#define enable_validation true
 
 #define FAN_HALF 0.8f
 #define FAN_RADIUS 0.35f
 #define FAN_EDGE_STEPS 4
 #define FAN_ARC_STEPS 14
 
+typedef struct quad_vertex {
+  f32 x, y;
+  f32 u, v;
+} quad_vertex_t;
+
+typedef struct app_state {
+  butter_t *butter;
+  bread_window_t *window;
+  f32 r;
+  f32 g;
+  f32 b;
+
+  butter_pipeline_t *pipeline;
+  butter_pipeline_t *effect_pipeline;
+
+  butter_pipeline_t *blur_pipeline;
+  butter_pipeline_t *blur_composite_pipeline;
+
+  butter_buffer_t vertex_buffer;
+  butter_buffer_t index_buffer;
+  u32 index_count;
+
+  butter_target_t *target;
+  butter_target_t *blur_a;
+  butter_target_t *blur_b;
+  butter_target_t *snapshot_target;
+
+  arena_t *frame_arena;
+  bread_cursor_type_t cursor;
+  f64 last_stats_print_s;
+  b32 needs_redraw;
+  u32 pending_w;
+  u32 pending_h;
+  b32 resize_dirty;
+} app_state_t;
+
+typedef struct {
+  f32 region[4];
+  f32 extent[2];
+  f32 dir[2];
+  f32 blur;
+  f32 radius;
+  f32 pad[2];
+} blur_push_t;
+
+/**
+ * @brief Builds one vertex of the rounded fan.
+ * @details Maps a fan-space position to the quad's texture coordinates,
+ * flipping v so the image is upright.
+ *
+ * @param x Horizontal fan coordinate.
+ * @param y Vertical fan coordinate.
+ *
+ * @return The vertex, with texture coordinates derived from the position.
+ */
 static quad_vertex_t fan_vertex(f32 x, f32 y) {
   return (quad_vertex_t){x, y, (x + FAN_HALF) / (2.0f * FAN_HALF),
                          (FAN_HALF - y) / (2.0f * FAN_HALF)};
 }
 
+//
+//
+//
+
+/**
+ * @brief Fills the rounded-rectangle fan vertex array.
+ * @details Writes the centre vertex, then the arc steps around the rounded
+ * border, all with texture coordinates taken from the fan's half extent.
+ *
+ * @param verts Array receiving the vertices; needs at least
+ * @c FAN_EDGE_STEPS + 2 entries.
+ *
+ * @return The number of vertices written.
+ */
 static u32 build_rounded_fan(quad_vertex_t *verts) {
   const f32 pi = 3.14159265358979323846f;
   f32 core = FAN_HALF - FAN_RADIUS;
@@ -86,111 +154,19 @@ static u32 build_rounded_fan(quad_vertex_t *verts) {
   return n;
 }
 
-typedef struct app_state {
-  butter_t *butter;
-  bread_window_t *window;
-  f32 r;
-  f32 g;
-  f32 b;
+//
+//
+//
 
-  butter_pipeline_t *pipeline;
-  butter_pipeline_t *effect_pipeline;
-
-  butter_pipeline_t *blur_pipeline;
-  butter_pipeline_t *blur_composite_pipeline;
-
-  butter_buffer_t vertex_buffer;
-  butter_buffer_t index_buffer;
-  u32 index_count;
-
-  butter_target_t *target;
-  butter_target_t *blur_a;
-  butter_target_t *blur_b;
-  butter_target_t *snapshot_target;
-
-  arena_t *frame_arena;
-  bread_cursor_type_t cursor;
-  f64 last_stats_print_s;
-  b32 needs_redraw;
-  u32 pending_w;
-  u32 pending_h;
-  b32 resize_dirty;
-} app_state_t;
-
-typedef struct {
-  f32 region[4];
-  f32 extent[2];
-  f32 dir[2];
-  f32 blur;
-  f32 radius;
-  f32 pad[2];
-} blur_push_t;
-
-f32 random_f32(void) { return (f32)rand() / (f32)RAND_MAX; }
-
-void bread_event_callback(bread_event_t *event, void *userdata) {
-  app_state_t *data = (app_state_t *)userdata;
-
-  switch (event->type) {
-  case BREAD_EVENT_WINDOW_CLOSE:
-    break;
-
-  case BREAD_EVENT_MOUSE_MOVE:
-    if (data->r > 1.0)
-      data->r = 0.0;
-    if (data->g > 1.0)
-      data->g = 0.0;
-    if (data->b > 1.0)
-      data->b = 0.0;
-
-    data->r = random_f32();
-    data->g = random_f32();
-    data->b = random_f32();
-    data->needs_redraw = true;
-    break;
-
-  case BREAD_EVENT_KEY_PRESS: {
-    u32 unicode = bread_event_key_to_unicode(data->window, event);
-    if (unicode == 'a' || unicode == 'A') {
-      u32 samples = butter_get_aa_samples(data->butter);
-      u32 next = samples < 2 ? 2 : samples < 4 ? 4 : samples < 8 ? 8 : 1;
-      butter_set_aa_mode(data->butter,
-                         next > 1 ? BUTTER_AA_MSAA : BUTTER_AA_NONE);
-      butter_set_aa_samples(data->butter, next);
-      butter_log_info("AA: mode=%d samples=%u",
-                      (i32)butter_get_aa_mode(data->butter),
-                      butter_get_aa_samples(data->butter));
-      data->needs_redraw = true;
-      break;
-    }
-
-    if (unicode == 'c' || unicode == 'C') {
-      data->cursor = (data->cursor + 1) % BREAD_CURSOR_MAX;
-      bread_set_cursor(data->window, data->cursor);
-      butter_log_info("cursor -> %d", (i32)data->cursor);
-      break;
-    }
-
-    fprintf(stderr, "Key: %i\n", event->data.key.key);
-    cstr *key_cstring = bread_event_key_to_cstr(data->window, event);
-    fprintf(stderr, "unicode: %d\n", unicode);
-    fprintf(stderr, "key %s\n", key_cstring);
-  } break;
-  case BREAD_EVENT_WINDOW_RESIZE:
-    butter_log_debug("width: %d, height: %d", event->data.resize.width,
-                     event->data.resize.height);
-    data->pending_w = event->data.resize.width;
-    data->pending_h = event->data.resize.height;
-    data->resize_dirty = true;
-    data->needs_redraw = true;
-    break;
-    break;
-  default:
-    fprintf(stderr, "Unhandled event: %d\n", event->type);
-    break;
-  }
-}
-
+/**
+ * @brief Creates the quad demo's resources.
+ * @details Loads @c quad.vert.spv and @c quad.frag.spv and builds the quad
+ * pipeline.
+ *
+ * @param butter The butter instance.
+ *
+ * @return The app state, or null when a shader could not be loaded.
+ */
 static app_state_t *create_quad(butter_t *butter) {
   arena_t *arena = butter->arena;
   string *vert =
@@ -286,6 +262,19 @@ static app_state_t *create_quad(butter_t *butter) {
   return resources;
 }
 
+//
+//
+//
+
+/**
+ * @brief Creates the effect pipeline.
+ * @details Loads @c effect.vert.spv and @c effect.frag.spv and builds the
+ * pipeline the demo composites with.
+ *
+ * @param butter The butter instance.
+ *
+ * @return The pipeline, or null when a shader could not be loaded.
+ */
 static butter_pipeline_t *create_effect_pipeline(butter_t *butter) {
   arena_t *arena = butter->arena;
   string *vert = read_file(arena, HTILS_STR("./src/test/effect.vert.spv"));
@@ -329,6 +318,21 @@ static butter_pipeline_t *create_effect_pipeline(butter_t *butter) {
   return pipeline;
 }
 
+//
+//
+//
+
+/**
+ * @brief Creates one blur pipeline from already-loaded shaders.
+ * @details Declares the fragment-stage push constant block the blur shader
+ * reads and builds the pipeline with the given blend mode.
+ *
+ * @param butter The butter instance.
+ * @param shaders The loaded blur vertex and fragment shaders.
+ * @param blend The blend mode the composite needs.
+ *
+ * @return The pipeline, or null on error.
+ */
 static butter_pipeline_t *create_blur_pipeline(butter_t *butter,
                                                butter_shader_t *shaders,
                                                butter_blend_mode_t blend) {
@@ -358,6 +362,20 @@ static butter_pipeline_t *create_blur_pipeline(butter_t *butter,
   return pipeline;
 }
 
+//
+//
+//
+
+/**
+ * @brief Loads the blur shaders and creates the blur pipelines.
+ * @details Loads @c blur.vert.spv and @c blur.frag.spv, then builds the blur
+ * pipelines the demo composites with.
+ *
+ * @param butter The butter instance.
+ * @param state The demo state receiving the pipelines.
+ *
+ * @return true on success, false on error.
+ */
 static b32 create_blur_pipelines(butter_t *butter, app_state_t *state) {
   arena_t *arena = butter->arena;
 
@@ -398,6 +416,25 @@ static b32 create_blur_pipelines(butter_t *butter, app_state_t *state) {
   return true;
 }
 
+//
+//
+//
+
+/**
+ * @brief Snapshots the frame and submits the blur effect.
+ * @details Copies the frame into the demo's snapshot target and, when the
+ * snapshot succeeded, ends the current pass and submits the blur effect over
+ * the given rect.
+ *
+ * @param butter The butter instance.
+ * @param state The demo state.
+ * @param x Left edge of the blurred rect.
+ * @param y Top edge of the blurred rect.
+ * @param w Width of the blurred rect.
+ * @param h Height of the blurred rect.
+ * @param radius Corner radius.
+ * @param blur Blur radius in pixels.
+ */
 static void draw_blur(butter_t *butter, app_state_t *state, f32 x, f32 y, f32 w,
                       f32 h, f32 radius, f32 blur) {
   butter_texture_t *snapshot =
@@ -465,8 +502,99 @@ static void draw_blur(butter_t *butter, app_state_t *state, f32 x, f32 y, f32 w,
   butter_submit_effect(butter, &composite);
 }
 
-void draw_texture(vk_command_buffer_t cmd, const butter_frame_t *frame,
-                  void *userdata) {
+//
+//
+//
+
+/**
+ * @brief A random float in [0, 1).
+ */
+static f32 random_f32(void) { return (f32)rand() / (f32)RAND_MAX; }
+
+//
+//
+//
+
+/**
+ * @brief The window's event callback, forwarded into bread.
+ */
+static void bread_event_callback(bread_event_t *event, void *userdata) {
+  app_state_t *data = (app_state_t *)userdata;
+
+  switch (event->type) {
+  case BREAD_EVENT_WINDOW_CLOSE:
+    break;
+
+  case BREAD_EVENT_MOUSE_MOVE:
+    if (data->r > 1.0)
+      data->r = 0.0;
+    if (data->g > 1.0)
+      data->g = 0.0;
+    if (data->b > 1.0)
+      data->b = 0.0;
+
+    data->r = random_f32();
+    data->g = random_f32();
+    data->b = random_f32();
+    data->needs_redraw = true;
+    break;
+
+  case BREAD_EVENT_KEY_PRESS: {
+    u32 unicode = bread_event_key_to_unicode(data->window, event);
+    if (unicode == 'a' || unicode == 'A') {
+      u32 samples = butter_get_aa_samples(data->butter);
+      u32 next = samples < 2 ? 2 : samples < 4 ? 4 : samples < 8 ? 8 : 1;
+      butter_set_aa_mode(data->butter,
+                         next > 1 ? BUTTER_AA_MSAA : BUTTER_AA_NONE);
+      butter_set_aa_samples(data->butter, next);
+      butter_log_info("AA: mode=%d samples=%u",
+                      (i32)butter_get_aa_mode(data->butter),
+                      butter_get_aa_samples(data->butter));
+      data->needs_redraw = true;
+      break;
+    }
+
+    if (unicode == 'c' || unicode == 'C') {
+      data->cursor = (data->cursor + 1) % BREAD_CURSOR_MAX;
+      bread_set_cursor(data->window, data->cursor);
+      butter_log_info("cursor -> %d", (i32)data->cursor);
+      break;
+    }
+
+    fprintf(stderr, "Key: %i\n", event->data.key.key);
+    cstr *key_cstring = bread_event_key_to_cstr(data->window, event);
+    fprintf(stderr, "unicode: %d\n", unicode);
+    fprintf(stderr, "key %s\n", key_cstring);
+  } break;
+  case BREAD_EVENT_WINDOW_RESIZE:
+    butter_log_debug("width: %d, height: %d", event->data.resize.width,
+                     event->data.resize.height);
+    data->pending_w = event->data.resize.width;
+    data->pending_h = event->data.resize.height;
+    data->resize_dirty = true;
+    data->needs_redraw = true;
+    break;
+    break;
+  default:
+    fprintf(stderr, "Unhandled event: %d\n", event->type);
+    break;
+  }
+}
+
+//
+//
+//
+
+/**
+ * @brief Butter draw callback for the textured quad demo.
+ * @details Records the demo's draws for one frame.
+ *
+ * @param cmd The command buffer to record into.
+ * @param frame The frame being recorded.
+ * @param userdata The demo's @c app_state_t.
+ */
+static void draw_texture(vk_command_buffer_t cmd, const butter_frame_t *frame,
+                         void *userdata) {
   app_state_t *state = (app_state_t *)userdata;
 
   struct timespec now;
@@ -510,11 +638,15 @@ void draw_texture(vk_command_buffer_t cmd, const butter_frame_t *frame,
   draw_blur(state->butter, state, 120.0f, 120.0f, 420.0f, 300.0f, 24.0f, 16.0f);
 }
 
+//
+//
+//
+
 int main(void) {
   arena_t *arena = arena_new(GiB(4), MiB(16));
   arena_t *frame_arena = arena_new(GiB(4), MiB(16));
 
-  srand((unsigned)time(NULL));
+  srand((unsigned)time(null));
 
   bread_window_t window = {
       .width = 800,

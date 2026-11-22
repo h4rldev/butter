@@ -47,6 +47,9 @@
 #define BUTTER_DYNAMIC_IBO_MIN (KiB(64))
 #endif
 
+#define CHECKER_SIZE 2
+#define CHECKER_PIXELS (CHECKER_SIZE * CHECKER_SIZE)
+
 /***********************************/
 
 /**
@@ -177,8 +180,6 @@ static b32 butter_init_textures(butter_context_t *context, arena_t *arena) {
     return false;
   }
 
-#define CHECKER_SIZE 2
-#define CHECKER_PIXELS (CHECKER_SIZE * CHECKER_SIZE)
   u8 checker_data[CHECKER_PIXELS * 4] = {
       255, 0, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 0, 255, 255,
   };
@@ -412,7 +413,7 @@ butter_context_t *butter_create(arena_t *arena, vk_instance_t instance,
 
   u32 mode_count = 0;
   vkGetPhysicalDeviceSurfacePresentModesKHR(
-      context->physical_device, context->surface, &mode_count, NULL);
+      context->physical_device, context->surface, &mode_count, null);
 
   if (mode_count == 0) {
     butter_log_fatal("Could not get surface present modes");
@@ -460,7 +461,7 @@ butter_context_t *butter_create(arena_t *arena, vk_instance_t instance,
     }
   }
 
-  if ((res = vkCreatePipelineCache(context->device, &pipeline_cache_info, NULL,
+  if ((res = vkCreatePipelineCache(context->device, &pipeline_cache_info, null,
                                    &context->pipeline_cache)) != VK_SUCCESS) {
     butter_log_warning(
         "Failed to create pipeline cache – pipelines will not be cached: %d",

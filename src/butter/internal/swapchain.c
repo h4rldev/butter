@@ -26,198 +26,22 @@
 #define BUTTER_EFFECT_POOL_SAMPLERS 512
 
 /**
- * @brief Creates the depth resources for the context.
- * @details Creates the depth images, depth image views, and depth memories, and
- * initializes them.
+ * @brief Destroy the swapchain framebuffers.
  *
  * @param context The butter context.
  *
  * @pre @c context must be a valid butter context.
- *
- * @return true on success, false on error.
  */
-static b32 butter_create_depth_resources(butter_context_t *context) {
-  context->depth_images = arena_alloc_zeroed(context->attachment_arena,
-                                             vk_image_t, context->image_count);
-  context->depth_image_views = arena_alloc_zeroed(
-      context->attachment_arena, vk_image_view_t, context->image_count);
-  context->depth_memories = arena_alloc_zeroed(
-      context->attachment_arena, vk_device_memory_t, context->image_count);
+static void butter_destroy_framebuffers(butter_context_t *context) {
+  if (!context->framebuffers)
+    return;
 
-  vk_image_create_info_t image_create_info = {0};
-  image_create_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-  image_create_info.imageType = VK_IMAGE_TYPE_2D;
-  image_create_info.format = VK_FORMAT_D32_SFLOAT;
-  image_create_info.extent =
-      (vk_extent3d_t){context->extent.width, context->extent.height, 1};
-  image_create_info.mipLevels = 1;
-  image_create_info.arrayLayers = 1;
-  image_create_info.samples = (vk_sample_count_flag_bits_t)context->aa_samples;
-  image_create_info.tiling = VK_IMAGE_TILING_OPTIMAL;
-  image_create_info.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
-  image_create_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-  image_create_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-
-  for (u32 i = 0; i < context->image_count; i++) {
-    vk_result_t res;
-
-    if ((res = vkCreateImage(context->device, &image_create_info, null,
-                             &context->depth_images[i])) != VK_SUCCESS) {
-      butter_log_error("Could not create depth image: %d", res);
-      return false;
+  for (u32 i = 0; i < context->image_count; i++)
+    if (context->framebuffers[i] != VK_NULL_HANDLE) {
+      vkDestroyFramebuffer(context->device, context->framebuffers[i], null);
+      context->framebuffers[i] = VK_NULL_HANDLE;
     }
-
-    vk_memory_requirements_t mem_reqs;
-    vkGetImageMemoryRequirements(context->device, context->depth_images[i],
-                                 &mem_reqs);
-
-    i32 mem_type = butter_find_memory_type(context->physical_device,
-                                           mem_reqs.memoryTypeBits,
-                                           VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    if (mem_type == -1) {
-      butter_log_fatal("No device-local memory type for depth image");
-      return false;
-    }
-
-    vk_memory_allocate_info_t alloc_info = {0};
-    alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    alloc_info.allocationSize = mem_reqs.size;
-    alloc_info.memoryTypeIndex = mem_type;
-
-    if ((res = vkAllocateMemory(context->device, &alloc_info, null,
-                                &context->depth_memories[i])) != VK_SUCCESS) {
-      butter_log_error("Could not allocate depth image memory: %d", res);
-      return false;
-    }
-
-    if ((res = vkBindImageMemory(context->device, context->depth_images[i],
-                                 context->depth_memories[i], 0)) !=
-        VK_SUCCESS) {
-      butter_log_error("Could not bind depth image memory: %d", res);
-      return false;
-    }
-
-    vk_image_view_create_info_t image_view_create_info = {0};
-    image_view_create_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-    image_view_create_info.image = context->depth_images[i];
-    image_view_create_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
-    image_view_create_info.format = VK_FORMAT_D32_SFLOAT;
-    image_view_create_info.subresourceRange = (vk_image_subresource_range_t){0};
-    image_view_create_info.subresourceRange.aspectMask =
-        VK_IMAGE_ASPECT_DEPTH_BIT;
-    image_view_create_info.subresourceRange.levelCount = 1;
-    image_view_create_info.subresourceRange.layerCount = 1;
-
-    if ((res = vkCreateImageView(context->device, &image_view_create_info, null,
-                                 &context->depth_image_views[i])) !=
-        VK_SUCCESS) {
-      butter_log_error("Could not create depth image view: %d", res);
-      return false;
-    }
-  }
-
-  return true;
-}
-
-//
-//
-//
-
-/**
- * @brief Create the multisampled color target.
- * @details Allocates one multisampled color image, view, and memory per
- * swapchain image. A no-op when anti-aliasing is off.
- *
- * @param context The butter context.
- *
- * @pre @c context must be a valid butter context.
- *
- * @return true on success, false on error.
- */
-static b32 butter_create_aa_resources(butter_context_t *context) {
-  if (context->aa_samples <= 1)
-    return true;
-
-  context->aa_color_images = arena_alloc_zeroed(
-      context->attachment_arena, vk_image_t, context->image_count);
-  context->aa_color_image_views = arena_alloc_zeroed(
-      context->attachment_arena, vk_image_view_t, context->image_count);
-  context->aa_color_memories = arena_alloc_zeroed(
-      context->attachment_arena, vk_device_memory_t, context->image_count);
-
-  vk_image_create_info_t image_create_info = {0};
-  image_create_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-  image_create_info.imageType = VK_IMAGE_TYPE_2D;
-  image_create_info.format = context->format;
-  image_create_info.extent =
-      (vk_extent3d_t){context->extent.width, context->extent.height, 1};
-  image_create_info.mipLevels = 1;
-  image_create_info.arrayLayers = 1;
-  image_create_info.samples = (vk_sample_count_flag_bits_t)context->aa_samples;
-  image_create_info.tiling = VK_IMAGE_TILING_OPTIMAL;
-  image_create_info.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-  image_create_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-  image_create_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-
-  for (u32 i = 0; i < context->image_count; i++) {
-    vk_result_t res;
-
-    if ((res = vkCreateImage(context->device, &image_create_info, null,
-                             &context->aa_color_images[i])) != VK_SUCCESS) {
-      butter_log_error("Could not create AA color image: %d", res);
-      return false;
-    }
-
-    vk_memory_requirements_t mem_reqs;
-    vkGetImageMemoryRequirements(context->device, context->aa_color_images[i],
-                                 &mem_reqs);
-
-    i32 mem_type = butter_find_memory_type(context->physical_device,
-                                           mem_reqs.memoryTypeBits,
-                                           VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    if (mem_type == -1) {
-      butter_log_fatal("No device-local memory type for AA color image");
-      return false;
-    }
-
-    vk_memory_allocate_info_t alloc_info = {0};
-    alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    alloc_info.allocationSize = mem_reqs.size;
-    alloc_info.memoryTypeIndex = mem_type;
-
-    if ((res = vkAllocateMemory(context->device, &alloc_info, null,
-                                &context->aa_color_memories[i])) !=
-        VK_SUCCESS) {
-      butter_log_error("Could not allocate AA color image memory: %d", res);
-      return false;
-    }
-
-    if ((res = vkBindImageMemory(context->device, context->aa_color_images[i],
-                                 context->aa_color_memories[i], 0)) !=
-        VK_SUCCESS) {
-      butter_log_error("Could not bind AA color image memory: %d", res);
-      return false;
-    }
-
-    vk_image_view_create_info_t image_view_create_info = {0};
-    image_view_create_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-    image_view_create_info.image = context->aa_color_images[i];
-    image_view_create_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
-    image_view_create_info.format = context->format;
-    image_view_create_info.subresourceRange.aspectMask =
-        VK_IMAGE_ASPECT_COLOR_BIT;
-    image_view_create_info.subresourceRange.levelCount = 1;
-    image_view_create_info.subresourceRange.layerCount = 1;
-
-    if ((res = vkCreateImageView(context->device, &image_view_create_info, null,
-                                 &context->aa_color_image_views[i])) !=
-        VK_SUCCESS) {
-      butter_log_error("Could not create AA color image view: %d", res);
-      return false;
-    }
-  }
-
-  return true;
+  context->framebuffers = null;
 }
 
 //
@@ -254,6 +78,130 @@ static void butter_destroy_aa_resources(butter_context_t *context) {
         vkFreeMemory(context->device, context->aa_color_memories[i], null);
     context->aa_color_memories = null;
   }
+}
+
+//
+//
+//
+
+/**
+ * @brief Destroy the depth target.
+ *
+ * @param context The butter context.
+ *
+ * @pre @c context must be a valid butter context.
+ */
+static void butter_destroy_depth_resources(butter_context_t *context) {
+  if (context->depth_images) {
+    for (u32 i = 0; i < context->image_count; i++)
+      if (context->depth_images[i] != VK_NULL_HANDLE)
+        vkDestroyImage(context->device, context->depth_images[i], null);
+    context->depth_images = null;
+  }
+
+  if (context->depth_image_views) {
+    for (u32 i = 0; i < context->image_count; i++)
+      if (context->depth_image_views[i] != VK_NULL_HANDLE)
+        vkDestroyImageView(context->device, context->depth_image_views[i],
+                           null);
+    context->depth_image_views = null;
+  }
+
+  if (context->depth_memories) {
+    for (u32 i = 0; i < context->image_count; i++)
+      if (context->depth_memories[i] != VK_NULL_HANDLE)
+        vkFreeMemory(context->device, context->depth_memories[i], null);
+    context->depth_memories = null;
+  }
+}
+
+//
+//
+//
+
+/**
+ * @brief Destroys the per-image and per-slot synchronization primitives.
+ * @details Destroys every rendering finished and image available semaphore,
+ * destroys the in-flight fences when the context runs without a timeline
+ * semaphore, destroys the timeline semaphore when present, and clears the
+ * stored handles.
+ *
+ * @param context The butter context.
+ *
+ * @pre @c context must be a valid butter context.
+ */
+static void butter_destroy_sync_primitives(butter_context_t *context) {
+  if (context->rendering_finished)
+    for (u32 i = 0; i < context->image_count; i++)
+      if (context->rendering_finished[i])
+        vkDestroySemaphore(context->device, context->rendering_finished[i],
+                           null);
+
+  if (context->image_available)
+    for (u32 i = 0; i < context->frames_in_flight; i++)
+      if (context->image_available[i])
+        vkDestroySemaphore(context->device, context->image_available[i], null);
+
+  if (context->in_flight_fences && (context->available_vulkan_features &
+                                    BUTTER_FEATURE_TIMELINE_SEMAPHORE) == 0)
+    for (u32 i = 0; i < context->frames_in_flight; i++)
+      if (context->in_flight_fences[i])
+        vkDestroyFence(context->device, context->in_flight_fences[i], null);
+
+#ifdef VK_API_VERSION_1_2
+  if (context->timeline_semaphore)
+    vkDestroySemaphore(context->device, context->timeline_semaphore, null);
+#endif
+
+  context->rendering_finished = null;
+  context->image_available = null;
+  context->in_flight_fences = null;
+  context->timeline_semaphore = VK_NULL_HANDLE;
+}
+
+//
+//
+//
+
+/**
+ * @brief Frees the frame command buffers.
+ * @details Frees the slot command buffers back to the context command pool and
+ * clears the stored array. The buffers are freed rather than left to a pool
+ * reset, so the driver releases their state with the swapchain generation.
+ *
+ * @param context The butter context.
+ *
+ * @pre @c context must be a valid butter context.
+ */
+static void butter_destroy_command_buffers(butter_context_t *context) {
+  if (context->cmd_pool != VK_NULL_HANDLE && context->cmds != null)
+    vkFreeCommandBuffers(context->device, context->cmd_pool,
+                         context->frames_in_flight, context->cmds);
+  context->cmds = null;
+}
+
+//
+//
+//
+
+/**
+ * @brief Destroys the effect descriptor pools.
+ * @details Destroys every pool created for the current swapchain generation,
+ * clears the stored array and resets the recorded pool count.
+ *
+ * @param context The butter context.
+ *
+ * @pre @c context must be a valid butter context.
+ */
+static void butter_destroy_effect_pools(butter_context_t *context) {
+  if (context->effect_pools) {
+    for (u32 i = 0; i < context->effect_pool_cap; i++)
+      if (context->effect_pools[i] != VK_NULL_HANDLE)
+        vkDestroyDescriptorPool(context->device, context->effect_pools[i],
+                                null);
+    context->effect_pools = null;
+  }
+  context->effect_pool_cap = 0;
 }
 
 //
@@ -373,6 +321,18 @@ static b32 butter_create_render_pass(butter_context_t *context,
 //
 //
 
+/**
+ * @brief Creates the render passes used to draw a frame.
+ * @details Creates the four render passes the renderer selects between: a clear
+ * pass, a load pass, a no-clear pass, and a clear pass targeting an offscreen
+ * target. A failure destroys the passes already created before returning.
+ *
+ * @param context The butter context.
+ *
+ * @pre @c context must be a valid butter context with a resolved sample count.
+ *
+ * @return true on success, false on error.
+ */
 static b32 butter_create_render_passes(butter_context_t *context) {
   if (!butter_create_render_pass(context, VK_ATTACHMENT_LOAD_OP_CLEAR, false,
                                  &context->render_pass))
@@ -406,6 +366,205 @@ static b32 butter_create_render_passes(butter_context_t *context) {
   }
 
   context->render_pass_samples = context->aa_samples;
+  return true;
+}
+
+//
+//
+//
+
+/**
+ * @brief Create the multisampled color target.
+ * @details Allocates one multisampled color image, view, and memory per
+ * swapchain image. A no-op when anti-aliasing is off.
+ *
+ * @param context The butter context.
+ *
+ * @pre @c context must be a valid butter context.
+ *
+ * @return true on success, false on error.
+ */
+static b32 butter_create_aa_resources(butter_context_t *context) {
+  if (context->aa_samples <= 1)
+    return true;
+
+  context->aa_color_images = arena_alloc_zeroed(
+      context->attachment_arena, vk_image_t, context->image_count);
+  context->aa_color_image_views = arena_alloc_zeroed(
+      context->attachment_arena, vk_image_view_t, context->image_count);
+  context->aa_color_memories = arena_alloc_zeroed(
+      context->attachment_arena, vk_device_memory_t, context->image_count);
+
+  vk_image_create_info_t image_create_info = {0};
+  image_create_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+  image_create_info.imageType = VK_IMAGE_TYPE_2D;
+  image_create_info.format = context->format;
+  image_create_info.extent =
+      (vk_extent3d_t){context->extent.width, context->extent.height, 1};
+  image_create_info.mipLevels = 1;
+  image_create_info.arrayLayers = 1;
+  image_create_info.samples = (vk_sample_count_flag_bits_t)context->aa_samples;
+  image_create_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+  image_create_info.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+  image_create_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+  image_create_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+
+  for (u32 i = 0; i < context->image_count; i++) {
+    vk_result_t res;
+
+    if ((res = vkCreateImage(context->device, &image_create_info, null,
+                             &context->aa_color_images[i])) != VK_SUCCESS) {
+      butter_log_error("Could not create AA color image: %d", res);
+      return false;
+    }
+
+    vk_memory_requirements_t mem_reqs;
+    vkGetImageMemoryRequirements(context->device, context->aa_color_images[i],
+                                 &mem_reqs);
+
+    i32 mem_type = butter_find_memory_type(context->physical_device,
+                                           mem_reqs.memoryTypeBits,
+                                           VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    if (mem_type == -1) {
+      butter_log_fatal("No device-local memory type for AA color image");
+      return false;
+    }
+
+    vk_memory_allocate_info_t alloc_info = {0};
+    alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    alloc_info.allocationSize = mem_reqs.size;
+    alloc_info.memoryTypeIndex = mem_type;
+
+    if ((res = vkAllocateMemory(context->device, &alloc_info, null,
+                                &context->aa_color_memories[i])) !=
+        VK_SUCCESS) {
+      butter_log_error("Could not allocate AA color image memory: %d", res);
+      return false;
+    }
+
+    if ((res = vkBindImageMemory(context->device, context->aa_color_images[i],
+                                 context->aa_color_memories[i], 0)) !=
+        VK_SUCCESS) {
+      butter_log_error("Could not bind AA color image memory: %d", res);
+      return false;
+    }
+
+    vk_image_view_create_info_t image_view_create_info = {0};
+    image_view_create_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    image_view_create_info.image = context->aa_color_images[i];
+    image_view_create_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    image_view_create_info.format = context->format;
+    image_view_create_info.subresourceRange.aspectMask =
+        VK_IMAGE_ASPECT_COLOR_BIT;
+    image_view_create_info.subresourceRange.levelCount = 1;
+    image_view_create_info.subresourceRange.layerCount = 1;
+
+    if ((res = vkCreateImageView(context->device, &image_view_create_info, null,
+                                 &context->aa_color_image_views[i])) !=
+        VK_SUCCESS) {
+      butter_log_error("Could not create AA color image view: %d", res);
+      return false;
+    }
+  }
+
+  return true;
+}
+
+//
+//
+//
+
+/**
+ * @brief Creates the depth resources for the context.
+ * @details Creates the depth images, depth image views, and depth memories, and
+ * initializes them.
+ *
+ * @param context The butter context.
+ *
+ * @pre @c context must be a valid butter context.
+ *
+ * @return true on success, false on error.
+ */
+static b32 butter_create_depth_resources(butter_context_t *context) {
+  context->depth_images = arena_alloc_zeroed(context->attachment_arena,
+                                             vk_image_t, context->image_count);
+  context->depth_image_views = arena_alloc_zeroed(
+      context->attachment_arena, vk_image_view_t, context->image_count);
+  context->depth_memories = arena_alloc_zeroed(
+      context->attachment_arena, vk_device_memory_t, context->image_count);
+
+  vk_image_create_info_t image_create_info = {0};
+  image_create_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+  image_create_info.imageType = VK_IMAGE_TYPE_2D;
+  image_create_info.format = VK_FORMAT_D32_SFLOAT;
+  image_create_info.extent =
+      (vk_extent3d_t){context->extent.width, context->extent.height, 1};
+  image_create_info.mipLevels = 1;
+  image_create_info.arrayLayers = 1;
+  image_create_info.samples = (vk_sample_count_flag_bits_t)context->aa_samples;
+  image_create_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+  image_create_info.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+  image_create_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+  image_create_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+
+  for (u32 i = 0; i < context->image_count; i++) {
+    vk_result_t res;
+
+    if ((res = vkCreateImage(context->device, &image_create_info, null,
+                             &context->depth_images[i])) != VK_SUCCESS) {
+      butter_log_error("Could not create depth image: %d", res);
+      return false;
+    }
+
+    vk_memory_requirements_t mem_reqs;
+    vkGetImageMemoryRequirements(context->device, context->depth_images[i],
+                                 &mem_reqs);
+
+    i32 mem_type = butter_find_memory_type(context->physical_device,
+                                           mem_reqs.memoryTypeBits,
+                                           VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    if (mem_type == -1) {
+      butter_log_fatal("No device-local memory type for depth image");
+      return false;
+    }
+
+    vk_memory_allocate_info_t alloc_info = {0};
+    alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    alloc_info.allocationSize = mem_reqs.size;
+    alloc_info.memoryTypeIndex = mem_type;
+
+    if ((res = vkAllocateMemory(context->device, &alloc_info, null,
+                                &context->depth_memories[i])) != VK_SUCCESS) {
+      butter_log_error("Could not allocate depth image memory: %d", res);
+      return false;
+    }
+
+    if ((res = vkBindImageMemory(context->device, context->depth_images[i],
+                                 context->depth_memories[i], 0)) !=
+        VK_SUCCESS) {
+      butter_log_error("Could not bind depth image memory: %d", res);
+      return false;
+    }
+
+    vk_image_view_create_info_t image_view_create_info = {0};
+    image_view_create_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    image_view_create_info.image = context->depth_images[i];
+    image_view_create_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    image_view_create_info.format = VK_FORMAT_D32_SFLOAT;
+    image_view_create_info.subresourceRange = (vk_image_subresource_range_t){0};
+    image_view_create_info.subresourceRange.aspectMask =
+        VK_IMAGE_ASPECT_DEPTH_BIT;
+    image_view_create_info.subresourceRange.levelCount = 1;
+    image_view_create_info.subresourceRange.layerCount = 1;
+
+    if ((res = vkCreateImageView(context->device, &image_view_create_info, null,
+                                 &context->depth_image_views[i])) !=
+        VK_SUCCESS) {
+      butter_log_error("Could not create depth image view: %d", res);
+      return false;
+    }
+  }
+
   return true;
 }
 
@@ -465,28 +624,19 @@ static b32 butter_create_framebuffers(butter_context_t *context) {
 //
 
 /**
- * @brief Destroy the swapchain framebuffers.
+ * @brief Creates the per-image and per-slot synchronization primitives.
+ * @details Creates one rendering finished semaphore per swapchain image and one
+ * image available semaphore per in-flight slot, then either a timeline
+ * semaphore with its value reset to zero, or one in-flight fence per slot
+ * created already signalled.
  *
  * @param context The butter context.
  *
- * @pre @c context must be a valid butter context.
+ * @pre @c context must be a valid butter context with @c image_count and
+ * @c frames_in_flight resolved.
+ *
+ * @return true on success, false on error.
  */
-static void butter_destroy_framebuffers(butter_context_t *context) {
-  if (!context->framebuffers)
-    return;
-
-  for (u32 i = 0; i < context->image_count; i++)
-    if (context->framebuffers[i] != VK_NULL_HANDLE) {
-      vkDestroyFramebuffer(context->device, context->framebuffers[i], null);
-      context->framebuffers[i] = VK_NULL_HANDLE;
-    }
-  context->framebuffers = null;
-}
-
-//
-//
-//
-
 static b32 butter_create_sync_primitives(butter_context_t *context) {
   vk_result_t res;
   b32 timeline = (context->available_vulkan_features &
@@ -562,39 +712,19 @@ static b32 butter_create_sync_primitives(butter_context_t *context) {
 //
 //
 
-static void butter_destroy_sync_primitives(butter_context_t *context) {
-  if (context->rendering_finished)
-    for (u32 i = 0; i < context->image_count; i++)
-      if (context->rendering_finished[i])
-        vkDestroySemaphore(context->device, context->rendering_finished[i],
-                           null);
-
-  if (context->image_available)
-    for (u32 i = 0; i < context->frames_in_flight; i++)
-      if (context->image_available[i])
-        vkDestroySemaphore(context->device, context->image_available[i], null);
-
-  if (context->in_flight_fences && (context->available_vulkan_features &
-                                    BUTTER_FEATURE_TIMELINE_SEMAPHORE) == 0)
-    for (u32 i = 0; i < context->frames_in_flight; i++)
-      if (context->in_flight_fences[i])
-        vkDestroyFence(context->device, context->in_flight_fences[i], null);
-
-#ifdef VK_API_VERSION_1_2
-  if (context->timeline_semaphore)
-    vkDestroySemaphore(context->device, context->timeline_semaphore, null);
-#endif
-
-  context->rendering_finished = null;
-  context->image_available = null;
-  context->in_flight_fences = null;
-  context->timeline_semaphore = VK_NULL_HANDLE;
-}
-
-//
-//
-//
-
+/**
+ * @brief Allocates the frame command buffers.
+ * @details Allocates one primary command buffer per in-flight slot from the
+ * context command pool into swapchain-arena memory. Does nothing and succeeds
+ * when the context has no command pool.
+ *
+ * @param context The butter context.
+ *
+ * @pre @c context must be a valid butter context with @c frames_in_flight
+ * resolved.
+ *
+ * @return true on success, false on error.
+ */
 static b32 butter_create_command_buffers(butter_context_t *context) {
   if (context->cmd_pool == VK_NULL_HANDLE)
     return true;
@@ -618,13 +748,24 @@ static b32 butter_create_command_buffers(butter_context_t *context) {
   return true;
 }
 
-static void butter_destroy_command_buffers(butter_context_t *context) {
-  if (context->cmd_pool != VK_NULL_HANDLE && context->cmds != null)
-    vkFreeCommandBuffers(context->device, context->cmd_pool,
-                         context->frames_in_flight, context->cmds);
-  context->cmds = null;
-}
+//
+//
+//
 
+/**
+ * @brief Creates the effect descriptor pools.
+ * @details Creates one descriptor pool per in-flight slot for effect
+ * descriptors, sized for combined image sampler descriptors with individual
+ * set freeing, and records the pool count. Does nothing and succeeds when the
+ * context has no in-flight slots.
+ *
+ * @param context The butter context.
+ *
+ * @pre @c context must be a valid butter context with @c frames_in_flight
+ * resolved.
+ *
+ * @return true on success, false on error.
+ */
 static b32 butter_create_effect_pools(butter_context_t *context) {
   if (context->frames_in_flight == 0)
     return true;
@@ -659,56 +800,6 @@ static b32 butter_create_effect_pools(butter_context_t *context) {
 //
 //
 
-static void butter_destroy_effect_pools(butter_context_t *context) {
-  if (context->effect_pools) {
-    for (u32 i = 0; i < context->effect_pool_cap; i++)
-      if (context->effect_pools[i] != VK_NULL_HANDLE)
-        vkDestroyDescriptorPool(context->device, context->effect_pools[i],
-                                null);
-    context->effect_pools = null;
-  }
-  context->effect_pool_cap = 0;
-}
-
-//
-//
-//
-
-/**
- * @brief Destroy the depth target.
- *
- * @param context The butter context.
- *
- * @pre @c context must be a valid butter context.
- */
-static void butter_destroy_depth_resources(butter_context_t *context) {
-  if (context->depth_images) {
-    for (u32 i = 0; i < context->image_count; i++)
-      if (context->depth_images[i] != VK_NULL_HANDLE)
-        vkDestroyImage(context->device, context->depth_images[i], null);
-    context->depth_images = null;
-  }
-
-  if (context->depth_image_views) {
-    for (u32 i = 0; i < context->image_count; i++)
-      if (context->depth_image_views[i] != VK_NULL_HANDLE)
-        vkDestroyImageView(context->device, context->depth_image_views[i],
-                           null);
-    context->depth_image_views = null;
-  }
-
-  if (context->depth_memories) {
-    for (u32 i = 0; i < context->image_count; i++)
-      if (context->depth_memories[i] != VK_NULL_HANDLE)
-        vkFreeMemory(context->device, context->depth_memories[i], null);
-    context->depth_memories = null;
-  }
-}
-
-//
-//
-//
-
 void butter_destroy_swapchain_resources(butter_context_t *context) {
   butter_destroy_framebuffers(context);
   butter_destroy_aa_resources(context);
@@ -729,10 +820,6 @@ void butter_destroy_swapchain_resources(butter_context_t *context) {
     context->image_views = null;
   }
 }
-
-//
-//
-//
 
 b32 butter_recreate_render_resources(butter_context_t *context) {
   vk_result_t res = vkDeviceWaitIdle(context->device);
@@ -872,11 +959,7 @@ b32 butter_create_swapchain(butter_context_t *context, u32 latency_cap,
   if (caps.maxImageCount > 0 && image_count > caps.maxImageCount)
     image_count = caps.maxImageCount;
 
-  context->image_count = image_count;
-  u32 frame_depth = latency_cap > 0 && latency_cap != UINT32_MAX
-                        ? MIN(image_count, latency_cap)
-                        : image_count;
-  context->frames_in_flight = MAX(frame_depth, 1u);
+  context->latency_cap = latency_cap;
 
   mtx_lock(&context->aa_mutex);
   context->aa_samples = butter_aa_resolve_budgeted(context);
@@ -906,7 +989,7 @@ b32 butter_create_swapchain(butter_context_t *context, u32 latency_cap,
   vk_swapchain_create_info_khr_t swapchain_create_info = {0};
   swapchain_create_info.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
   swapchain_create_info.surface = context->surface;
-  swapchain_create_info.minImageCount = context->image_count;
+  swapchain_create_info.minImageCount = image_count;
   swapchain_create_info.imageFormat = context->format;
   swapchain_create_info.imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
   swapchain_create_info.imageExtent = context->extent;
@@ -934,6 +1017,12 @@ b32 butter_create_swapchain(butter_context_t *context, u32 latency_cap,
                                      &image_count, null)) != VK_SUCCESS)
     butter_log_error("Could not get swapchain images count");
 
+  context->image_count = image_count;
+  u32 frame_depth = latency_cap > 0 && latency_cap != UINT32_MAX
+                        ? MIN(image_count, latency_cap)
+                        : image_count;
+  context->frames_in_flight = MAX(frame_depth, 1u);
+
   context->images =
       arena_alloc_zeroed(context->swapchain_arena, vk_image_t, image_count);
   if ((res = vkGetSwapchainImagesKHR(context->device, context->swapchain,
@@ -960,8 +1049,8 @@ b32 butter_create_swapchain(butter_context_t *context, u32 latency_cap,
     if ((res = vkCreateImageView(context->device, &image_view_create_info, null,
                                  &context->image_views[i])) != VK_SUCCESS) {
       context->image_count = 0;
-      context->images = NULL;
-      context->framebuffers = NULL;
+      context->images = null;
+      context->framebuffers = null;
       butter_log_error("Could not create image view at index %d: %d", i, res);
       return false;
     }

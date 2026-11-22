@@ -98,11 +98,11 @@ void butter_destroy_buffer(butter_t *butter, butter_buffer_t *buffer) {
     buffer->mapped = null;
   }
   if (buffer->memory) {
-    vkFreeMemory(butter->device, buffer->memory, NULL);
+    vkFreeMemory(butter->device, buffer->memory, null);
     buffer->memory = VK_NULL_HANDLE;
   }
   if (buffer->handle) {
-    vkDestroyBuffer(butter->device, buffer->handle, NULL);
+    vkDestroyBuffer(butter->device, buffer->handle, null);
     buffer->handle = VK_NULL_HANDLE;
   }
 }

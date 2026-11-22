@@ -29,6 +29,17 @@ static u64 stats_query_start(u32 slot) {
 //
 //
 
+/**
+ * @brief Updates the VRAM statistics from the memory budget extension.
+ * @details Reads the device memory properties with memory budget chained in,
+ * sums the size, usage and budget of every device-local heap, and publishes the
+ * totals on the context statistics. Does nothing when the memory budget feature
+ * is unavailable, which keeps the published values invalid.
+ *
+ * @param context The butter context.
+ *
+ * @pre @c context must be a valid butter context.
+ */
 static void butter_stats_update_vram(butter_context_t *context) {
   if ((context->available_vulkan_features & BUTTER_FEATURE_MEMORY_BUDGET) == 0)
     return;

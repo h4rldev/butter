@@ -22,7 +22,7 @@
  * - @c butter must be a valid butter context.
  * - @c name must be a valid C-string.
  *
- * @return The shader with the given name, or NULL if no shader with the given
+ * @return The shader with the given name, or null if no shader with the given
  * name exists.
  */
 butter_shader_t *butter_shader_get(butter_t *butter, const cstr *name);

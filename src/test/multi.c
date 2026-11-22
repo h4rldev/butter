@@ -1,3 +1,5 @@
+/***********************************/
+
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,6 +23,8 @@
 #include <butter/render.h>
 #include <butter/types.h>
 
+/***********************************/
+
 #define enable_validation true
 
 typedef struct {
@@ -28,6 +32,27 @@ typedef struct {
   f32 r, g, b, a;
 } vertex_t;
 
+typedef struct triangle_resources {
+  butter_pipeline_t *pipeline;
+  butter_buffer_t vertex_buffer;
+  butter_t *butter;
+} triangle_resources_t;
+
+typedef struct {
+  butter_t *butter;
+  bread_window_t *window;
+  f32 r;
+  f32 g;
+  f32 b;
+  u32 pending_w;
+  u32 pending_h;
+  b32 resize_dirty;
+} bread_event_data_t;
+
+/**
+ * @brief The triangle's three vertices.
+ * @details Positions in clip space plus a per-vertex colour.
+ */
 static const vertex_t g_vertices[] = {
     {
         0.0f,
@@ -55,66 +80,19 @@ static const vertex_t g_vertices[] = {
     },
 };
 
-typedef struct {
-  butter_t *butter;
-  bread_window_t *window;
-  f32 r;
-  f32 g;
-  f32 b;
-  u32 pending_w;
-  u32 pending_h;
-  b32 resize_dirty;
-} bread_event_data_t;
+//
+//
+//
 
-f32 random_f32(void) { return (f32)rand() / (f32)RAND_MAX; }
-
-void bread_event_callback(bread_event_t *event, void *userdata) {
-  bread_event_data_t *data = (bread_event_data_t *)userdata;
-
-  switch (event->type) {
-  case BREAD_EVENT_WINDOW_CLOSE:
-    break;
-
-  case BREAD_EVENT_MOUSE_MOVE:
-    if (data->r > 1.0)
-      data->r = 0.0;
-    if (data->g > 1.0)
-      data->g = 0.0;
-    if (data->b > 1.0)
-      data->b = 0.0;
-
-    data->r = random_f32();
-    data->g = random_f32();
-    data->b = random_f32();
-    break;
-
-  case BREAD_EVENT_KEY_PRESS: {
-    fprintf(stderr, "Key: %i\n", event->data.key.key);
-    u32 unicode = bread_event_key_to_unicode(data->window, event);
-    cstr *key_cstring = bread_event_key_to_cstr(data->window, event);
-    fprintf(stderr, "unicode: %d\n", unicode);
-    fprintf(stderr, "key %s\n", key_cstring);
-
-  } break;
-  case BREAD_EVENT_WINDOW_RESIZE:
-    butter_log_debug("width: %d, height: %d", event->data.resize.width,
-                     event->data.resize.height);
-    data->pending_w = event->data.resize.width;
-    data->pending_h = event->data.resize.height;
-    data->resize_dirty = true;
-    break;
-
-  default:
-    break;
-  }
-}
-
-typedef struct triangle_resources {
-  butter_pipeline_t *pipeline;
-  butter_buffer_t vertex_buffer;
-  butter_t *butter;
-} triangle_resources_t;
-
+/**
+ * @brief Creates the triangle demo's resources.
+ * @details Loads @c triangle.vert.spv and @c triangle.frag.spv and builds the
+ * triangle pipeline.
+ *
+ * @param butter The butter instance.
+ *
+ * @return The resources, or null when a shader could not be loaded.
+ */
 static triangle_resources_t *create_triangle_resources(butter_t *butter) {
   arena_t *arena = butter->arena;
   string *vert =
@@ -184,8 +162,78 @@ static triangle_resources_t *create_triangle_resources(butter_t *butter) {
   return resources;
 }
 
-void draw_triangle(vk_command_buffer_t cmd, const butter_frame_t *frame,
-                   void *userdata) {
+//
+//
+//
+
+/**
+ * @brief A random float in [0, 1).
+ */
+static f32 random_f32(void) { return (f32)rand() / (f32)RAND_MAX; }
+
+//
+//
+//
+
+/**
+ * @brief The window's event callback, forwarded into bread.
+ */
+static void bread_event_callback(bread_event_t *event, void *userdata) {
+  bread_event_data_t *data = (bread_event_data_t *)userdata;
+
+  switch (event->type) {
+  case BREAD_EVENT_WINDOW_CLOSE:
+    break;
+
+  case BREAD_EVENT_MOUSE_MOVE:
+    if (data->r > 1.0)
+      data->r = 0.0;
+    if (data->g > 1.0)
+      data->g = 0.0;
+    if (data->b > 1.0)
+      data->b = 0.0;
+
+    data->r = random_f32();
+    data->g = random_f32();
+    data->b = random_f32();
+    break;
+
+  case BREAD_EVENT_KEY_PRESS: {
+    fprintf(stderr, "Key: %i\n", event->data.key.key);
+    u32 unicode = bread_event_key_to_unicode(data->window, event);
+    cstr *key_cstring = bread_event_key_to_cstr(data->window, event);
+    fprintf(stderr, "unicode: %d\n", unicode);
+    fprintf(stderr, "key %s\n", key_cstring);
+
+  } break;
+  case BREAD_EVENT_WINDOW_RESIZE:
+    butter_log_debug("width: %d, height: %d", event->data.resize.width,
+                     event->data.resize.height);
+    data->pending_w = event->data.resize.width;
+    data->pending_h = event->data.resize.height;
+    data->resize_dirty = true;
+    break;
+
+  default:
+    break;
+  }
+}
+
+//
+//
+//
+
+/**
+ * @brief Butter draw callback: uploads the vertices and draws one triangle.
+ * @details Addresses are taken relative to @c frame->vertices so the demo works
+ * with any per-frame vertex buffer offset.
+ *
+ * @param cmd The command buffer to record into.
+ * @param frame The frame being recorded.
+ * @param userdata The demo's @c triangle_resources_t.
+ */
+static void draw_triangle(vk_command_buffer_t cmd, const butter_frame_t *frame,
+                          void *userdata) {
   triangle_resources_t *resources = (triangle_resources_t *)userdata;
 
   butter_draw_cmd_t draw_cmd = {0};
@@ -199,6 +247,10 @@ void draw_triangle(vk_command_buffer_t cmd, const butter_frame_t *frame,
   butter_submit_draws(resources->butter, &draw_cmd, 1);
 }
 
+//
+//
+//
+
 int main(void) {
   u32 current_frame_arena = 0;
 
@@ -209,7 +261,7 @@ int main(void) {
       arena_new(GiB(4), MiB(16)),
   };
 
-  srand((unsigned)time(NULL));
+  srand((unsigned)time(null));
 
   bread_window_t window = {
       .width = 800,

@@ -1,3 +1,5 @@
+/***********************************/
+
 #include <htils/basictypes.h>
 
 #include <butter/internal/get.h>
@@ -5,6 +7,8 @@
 
 #include <butter/log.h>
 #include <butter/types.h>
+
+/***********************************/
 
 const cstr *const *
 butter_get_required_instance_extensions(butter_backend_t backend, u32 *count) {
@@ -34,7 +38,7 @@ butter_get_required_instance_extensions(butter_backend_t backend, u32 *count) {
     butter_log_fatal(
         "Incompatile platform, butter only supports xcb and wayland for now.");
     *count = 0;
-    return NULL;
+    return null;
   }
 }
 

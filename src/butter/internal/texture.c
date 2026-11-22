@@ -186,10 +186,6 @@ b32 butter_texture_create_image(butter_context_t *context,
   return true;
 }
 
-//
-//
-//
-
 b32 butter_texture_create_view(butter_context_t *context,
                                struct butter_texture *texture) {
   vk_image_view_create_info_t image_view_info = {0};
@@ -211,10 +207,6 @@ b32 butter_texture_create_view(butter_context_t *context,
 
   return true;
 }
-
-//
-//
-//
 
 b32 butter_texture_init_target(butter_context_t *context,
                                struct butter_texture *texture, u32 width,

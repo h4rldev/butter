@@ -84,6 +84,10 @@ void butter_wait_for_frame(butter_t *butter);
  */
 b32 butter_is_render_thread_running(const butter_t *butter);
 
+//
+//
+//
+
 /**
  * @brief Check if the last requested frame has completed.
  * @details Non-blocking. Use this to poll completion while keeping the

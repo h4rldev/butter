@@ -1,3 +1,5 @@
+/***********************************/
+
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -7,6 +9,8 @@
 #include <butter/internal/types.h>
 #include <butter/log.h>
 #include <butter/types.h>
+
+/***********************************/
 
 #define COLOR_RESET "\x1b[0m"
 #define COLOR_DARK_RED "\x1b[31m"
@@ -21,15 +25,18 @@ static thread_local cstr last_msg[4096] = {0};
 static thread_local u64 repeat_count = 0;
 static thread_local b32 has_printed = false;
 
+//
+//
+//
+
 void butter_log(butter_log_level_t level, const cstr *fmt, ...) {
 #ifndef BUTTER_DEBUG
   if (level == BUTTER_LOG_DEBUG)
     return;
-// meow2
 #endif
 
-  static cstr level_str[20] = {0};
-  static cstr fmt_str[4096] = {0};
+  static thread_local cstr level_str[20] = {0};
+  static thread_local cstr fmt_str[4096] = {0};
 
   switch (level) {
   case BUTTER_LOG_DEBUG:

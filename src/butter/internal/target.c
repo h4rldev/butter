@@ -13,6 +13,21 @@
 
 /***********************************/
 
+/**
+ * @brief Creates the multisample color attachment of a target.
+ * @details Creates the target's multisample color image at the context format,
+ * target size and context sample count, allocates device-local memory for it,
+ * binds it, and creates the color image view, storing all three on the target.
+ *
+ * @param butter The butter context.
+ * @param target The target to create the attachment for.
+ *
+ * @pre @c butter must be a valid butter context.
+ * @pre @c target must have valid width and height, and must not have an MSAA
+ * attachment yet.
+ *
+ * @return true on success, false on error.
+ */
 static b32 butter_target_create_msaa(butter_context_t *butter,
                                      struct butter_target *target) {
   vk_image_create_info_t image_info = {0};
@@ -82,6 +97,21 @@ static b32 butter_target_create_msaa(butter_context_t *butter,
 //
 //
 
+/**
+ * @brief Creates the depth attachment of a target.
+ * @details Creates the target's 32 bit float depth image at target size and
+ * context sample count, allocates device-local memory for it, binds it, and
+ * creates the depth image view, storing all three on the target.
+ *
+ * @param butter The butter context.
+ * @param target The target to create the attachment for.
+ *
+ * @pre @c butter must be a valid butter context.
+ * @pre @c target must have valid width and height, and must not have a depth
+ * attachment yet.
+ *
+ * @return true on success, false on error.
+ */
 static b32 butter_target_create_depth(butter_context_t *butter,
                                       struct butter_target *target) {
   vk_image_create_info_t image_info = {0};
@@ -179,10 +209,6 @@ void butter_target_teardown(butter_context_t *butter,
   butter_destroy_texture(butter, &target->texture);
 }
 
-//
-//
-//
-
 b32 butter_target_build(butter_context_t *butter,
                         struct butter_target *target) {
   if (!butter_texture_init_target(
@@ -232,10 +258,6 @@ b32 butter_target_build(butter_context_t *butter,
   return true;
 }
 
-//
-//
-//
-
 b32 butter_target_rebuild(butter_context_t *butter,
                           struct butter_target *target) {
   u32 width = target->follow_width
@@ -258,10 +280,6 @@ b32 butter_target_rebuild(butter_context_t *butter,
   return butter_target_build(butter, target);
 }
 
-//
-//
-//
-
 b32 butter_rebuild_targets(butter_context_t *context) {
   for (struct butter_target *target = context->targets; target;
        target = target->next)
@@ -269,10 +287,6 @@ b32 butter_rebuild_targets(butter_context_t *context) {
       return false;
   return true;
 }
-
-//
-//
-//
 
 void butter_destroy_targets(butter_context_t *context) {
   for (struct butter_target *target = context->targets; target;

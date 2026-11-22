@@ -1,3 +1,5 @@
+/***********************************/
+
 #include <stdio.h>
 
 #include <htils/arena.h>
@@ -8,6 +10,8 @@
 
 #include <butter/render.h>
 
+/***********************************/
+
 #define enable_validation true
 
 typedef struct {
@@ -17,6 +21,17 @@ typedef struct {
   b32 resize_dirty;
 } app_state_t;
 
+//
+//
+//
+
+/**
+ * @brief Logs the process's current resident memory.
+ * @details Reads Rss and Pss from @c /proc/self/smaps_rollup and logs them
+ * under the given tag.
+ *
+ * @param tag Label identifying the checkpoint.
+ */
 static void print_rss(const char *tag) {
   FILE *f = fopen("/proc/self/smaps_rollup", "r");
   if (!f)
@@ -33,7 +48,14 @@ static void print_rss(const char *tag) {
           pss / 1024.0);
 }
 
-void bread_event_callback(bread_event_t *event, void *userdata) {
+//
+//
+//
+
+/**
+ * @brief The window's event callback, forwarded into bread.
+ */
+static void bread_event_callback(bread_event_t *event, void *userdata) {
   app_state_t *state = (app_state_t *)userdata;
 
   switch (event->type) {
@@ -46,6 +68,10 @@ void bread_event_callback(bread_event_t *event, void *userdata) {
     break;
   }
 }
+
+//
+//
+//
 
 int main(void) {
   arena_t *arena = arena_new(GiB(4), MiB(256));

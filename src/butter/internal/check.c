@@ -39,7 +39,7 @@ b32 butter_is_vulkan_available(void) {
   } else {
     pfn_vk_create_ínstance_t vkCreateInstance =
         (pfn_vk_create_ínstance_t)dlsym(lib, "vkCreateInstance");
-    result = (vkCreateInstance != NULL);
+    result = (vkCreateInstance != null);
   }
 
 #pragma GCC diagnostic pop

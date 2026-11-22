@@ -1,3 +1,5 @@
+/***********************************/
+
 #include <htils/basictypes.h>
 #include <vulkan/vulkan.h>
 
@@ -5,6 +7,8 @@
 #include <butter/internal/types.h>
 #include <butter/log.h>
 #include <butter/types.h>
+
+/***********************************/
 
 /**
  * @brief Present the rendered image.

@@ -21,6 +21,19 @@
 
 /***********************************/
 
+/**
+ * @brief Transitions a swapchain image into the present layout.
+ * @details Inserts an image memory barrier on the frame's swapchain image that
+ * moves it from the color attachment layout into the present layout, with the
+ * color attachment writes as the source of the dependency and nothing after it.
+ *
+ * @param butter The butter context.
+ * @param cmd The command buffer recording the frame.
+ * @param image_index The index of the swapchain image the frame rendered into.
+ *
+ * @pre @c cmd must be recording and must already own the frame's rendering.
+ * @pre @c image_index must be a valid index into @c butter->images.
+ */
 static void butter_frame_to_present(butter_context_t *butter,
                                     vk_command_buffer_t cmd, u32 image_index) {
   vk_image_memory_barrier_t barrier = {0};
@@ -313,7 +326,7 @@ void butter_resize(butter_t *butter, u32 width, u32 height) {
     }
   }
 
-  if ((res = butter_update_surface(butter, BUTTER_LATENCY_CAP, width,
+  if ((res = butter_update_surface(butter, butter->latency_cap, width,
                                    height)) != VK_SUCCESS)
     butter_log_error("Could not update surface: %d", res);
 }

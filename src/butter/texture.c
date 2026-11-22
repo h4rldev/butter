@@ -586,10 +586,6 @@ fail:
   return null;
 }
 
-//
-//
-//
-
 void butter_destroy_texture(butter_t *butter, butter_texture_t *texture) {
   if (!texture || !butter)
     return;

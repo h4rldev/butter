@@ -135,6 +135,10 @@ void butter_set_frame_clear(butter_t *butter, b32 clear);
 void butter_set_draw_callback(butter_t *butter, butter_draw_callback_t cb,
                               void *userdata);
 
+//
+//
+//
+
 /**
  * @brief Toggle VSync.
  * @details Sets VSync on or off.

@@ -127,7 +127,7 @@ create_platform_surface(vk_instance_t instance,
  * @return true on success, false on error.
  */
 static b32 butter_init_textures(butter_context_t *context, arena_t *arena) {
-  if (mtx_init(&context->texture_descriptor_mutex, mtx_plain) != thrd_success) {
+  if (pthread_mutex_init(&context->texture_descriptor_mutex, null) != 0) {
     butter_log_fatal("Failed to initialize texture descriptor mutex");
     return false;
   }
@@ -234,7 +234,7 @@ static void butter_destroy_textures(butter_context_t *context) {
     vkDestroyDescriptorSetLayout(context->device,
                                  context->texture_descriptor_set_layout, null);
 
-  mtx_destroy(&context->texture_descriptor_mutex);
+  pthread_mutex_destroy(&context->texture_descriptor_mutex);
 }
 
 //
@@ -386,7 +386,7 @@ butter_context_t *butter_create(arena_t *arena, vk_instance_t instance,
   context->aa_vram_budget =
       config->aa_vram_budget ? config->aa_vram_budget : BUTTER_AA_VRAM_BUDGET;
 
-  if (mtx_init(&context->aa_mutex, mtx_plain) != thrd_success)
+  if (pthread_mutex_init(&context->aa_mutex, null) != 0)
     goto fail;
 
   if (pipeline_cache_path) {
@@ -481,13 +481,13 @@ butter_context_t *butter_create(arena_t *arena, vk_instance_t instance,
     context->upload_pool_sync = VK_NULL_HANDLE;
   }
 
-  if (mtx_init(&context->render_mutex, mtx_plain) != thrd_success)
+  if (pthread_mutex_init(&context->render_mutex, null) != 0)
     goto fail;
 
-  if (cnd_init(&context->frame_ready) != thrd_success)
+  if (pthread_cond_init(&context->frame_ready, null) != 0)
     goto fail;
 
-  if (cnd_init(&context->frame_done) != thrd_success)
+  if (pthread_cond_init(&context->frame_done, null) != 0)
     goto fail;
 
   if (!butter_init_textures(context, arena))
@@ -556,9 +556,9 @@ void butter_destroy(butter_context_t *context) {
     vkDestroyRenderPass(context->device, context->render_pass_target, null);
   }
 
-  mtx_destroy(&context->render_mutex);
-  cnd_destroy(&context->frame_ready);
-  cnd_destroy(&context->frame_done);
+  pthread_mutex_destroy(&context->render_mutex);
+  pthread_cond_destroy(&context->frame_ready);
+  pthread_cond_destroy(&context->frame_done);
 
   butter_destroy_textures(context);
 

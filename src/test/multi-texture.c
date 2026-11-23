@@ -744,7 +744,7 @@ int main(void) {
 
       while (!butter_frame_completed(butter)) {
         bread_window_poll(&window);
-        thrd_sleep(&(struct timespec){.tv_nsec = 1000000}, null);
+        nanosleep(&(struct timespec){.tv_nsec = 1000000}, null);
       }
 
       arena_clear(frame_arena);

@@ -86,7 +86,7 @@ b32 butter_texture_create_descriptor_set(butter_context_t *context,
     return true;
 
   b32 ok = false;
-  mtx_lock(&context->texture_descriptor_mutex);
+  pthread_mutex_lock(&context->texture_descriptor_mutex);
 
   vk_descriptor_pool_t pool = butter_texture_pool_current(context);
 
@@ -129,7 +129,7 @@ b32 butter_texture_create_descriptor_set(butter_context_t *context,
     pool = VK_NULL_HANDLE;
   }
 
-  mtx_unlock(&context->texture_descriptor_mutex);
+  pthread_mutex_unlock(&context->texture_descriptor_mutex);
   return ok;
 }
 

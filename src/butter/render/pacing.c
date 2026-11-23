@@ -1,7 +1,6 @@
 /***********************************/
 
 #include <errno.h> // IWYU pragma: keep
-#include <threads.h>
 #include <time.h>
 
 #include <htils/basictypes.h>

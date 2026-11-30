@@ -87,7 +87,6 @@ project {
     x11-release {
       link dynamic
       c_flags -DBUTTER_X11 -O2
-
       artifact "butter-x11"
     }
 

@@ -10,10 +10,14 @@
 #include <vulkan/vulkan.h>
 
 #ifdef BUTTER_X11
+#include <xcb/xcb.h>
+
 #include <vulkan/vulkan_xcb.h>
 #endif
 
 #ifdef BUTTER_WAYLAND
+#include <wayland-client.h>
+
 #include <vulkan/vulkan_wayland.h>
 #endif
 

@@ -11,10 +11,13 @@
 #include <butter/internal/texture.h>
 #include <butter/internal/types.h>
 
+#include <butter/render/thread.h>
+
 #include <butter/graphics.h>
 #include <butter/log.h>
 #include <butter/texture.h>
 #include <butter/types.h>
+#include <vulkan/vulkan_core.h>
 
 /***********************************/
 
@@ -331,6 +334,43 @@ static u32 butter_texture_bytes_per_pixel(vk_format_t format) {
   default:
     return 0; // unknown - caller owns the size
   }
+}
+
+//
+//
+//
+
+static b32 butter_texture_wait_idle(butter_t *butter) {
+  if (butter_is_render_thread_running(butter))
+    butter_wait_for_frame(butter);
+
+  if (butter->available_vulkan_features & BUTTER_FEATURE_TIMELINE_SEMAPHORE) {
+    if (butter->timeline_value == 0)
+      return true;
+
+    u64 last_value = butter->timeline_value;
+    vk_semaphore_wait_info_t wait_info = {0};
+    wait_info.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO;
+    wait_info.semaphoreCount = 1;
+    wait_info.pSemaphores = &butter->timeline_semaphore;
+    wait_info.pValues = &last_value;
+
+    vk_result_t res = vkWaitSemaphores(butter->device, &wait_info, UINT64_MAX);
+    if (res != VK_SUCCESS) {
+      butter_log_error("Could not wait for timeline semaphore: &d", res);
+      return false;
+    }
+
+    return true;
+  }
+
+  vk_result_t res = vkDeviceWaitIdle(butter->device);
+  if (res != VK_SUCCESS) {
+    butter_log_error("Could not wait for device idle: &d", res);
+    return false;
+  }
+
+  return true;
 }
 
 //
@@ -884,12 +924,16 @@ void butter_texture_deregister(butter_t *butter, i32 id) {
 
   if (!butter->texture_registry.entries)
     return;
+
   for (u32 i = 0; i < butter->texture_registry.count; i++) {
     if (butter->texture_registry.entries[i].id == (u32)id) {
       butter_texture_t *texture = butter->texture_registry.entries[i].texture;
 
       butter_stop_texture_upload(butter, texture);
-      butter_destroy_texture(butter, texture);
+      if (butter_texture_wait_idle(butter))
+        butter_destroy_texture(butter, texture);
+      else
+        butter_log_error("Leaking texture %d: GPU wait failed", id);
 
       butter->texture_registry.entries[i] =
           butter->texture_registry.entries[butter->texture_registry.count - 1];

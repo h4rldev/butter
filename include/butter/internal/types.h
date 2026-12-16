@@ -3,8 +3,6 @@
 
 /***********************************/
 
-#include <pthread.h>
-
 #include <vulkan/vulkan.h>
 
 #ifdef BUTTER_X11
@@ -22,6 +20,7 @@
 #include <htils/arena.h>
 #include <htils/atomic_types.h>
 #include <htils/darray.h>
+#include <htils/thread.h>
 
 #include <butter/internal/vk_types.h>
 
@@ -389,10 +388,10 @@ typedef struct butter_context {
       *available_modes;     /**< Present modes the surface reports. */
   u32 available_mode_count; /**< Number of entries in @c available_modes. */
 
-  pthread_t render_thread; /**< Thread that renders frames. */
-  pthread_mutex_t render_mutex;   /**< Guards the render thread handshake. */
-  pthread_cond_t frame_ready;    /**< Signalled when a frame may start. */
-  pthread_cond_t frame_done;     /**< Signalled when a frame has been submitted. */
+  htils_thread_t render_thread; /**< Thread that renders frames. */
+  htils_mutex_t render_mutex;   /**< Guards the render thread handshake. */
+  htils_cond_t frame_ready;     /**< Signalled when a frame may start. */
+  htils_cond_t frame_done; /**< Signalled when a frame has been submitted. */
 
   atomic_b32 render_running;  /**< True while the render thread is alive. */
   atomic_b32 frame_requested; /**< Set by @ref butter_request_frame. */
@@ -418,10 +417,10 @@ typedef struct butter_context {
   b32 resize_pending;  /**< True when a swapchain recreation is due. */
   b32 swapchain_dirty; /**< True when the swapchain is out of date. */
 
-  pthread_t upload_thread;      /**< Thread that uploads texture data. */
-  pthread_mutex_t upload_mutex;        /**< Guards the upload queue. */
-  pthread_cond_t upload_ready;        /**< Signalled when an upload is queued. */
-  b32 upload_thread_running; /**< True while the upload thread is alive. */
+  htils_thread_t upload_thread; /**< Thread that uploads texture data. */
+  htils_mutex_t upload_mutex;   /**< Guards the upload queue. */
+  htils_cond_t upload_ready;    /**< Signalled when an upload is queued. */
+  b32 upload_thread_running;    /**< True while the upload thread is alive. */
 
   butter_upload_t *upload_queue; /**< Ring of pending texture uploads. */
   u32 upload_queue_cap;          /**< Capacity of @c upload_queue. */
@@ -455,9 +454,9 @@ typedef struct butter_context {
   u32 aa_requested_samples;   /**< Sample count the consumer asked for. */
   u32 aa_color_sample_counts; /**< Bitmask of the sample counts the colour
                                  format supports. */
-  u32 aa_max_samples;  /**< Highest supported sample count; 1 when none. */
-  atomic_b32 aa_dirty; /**< Set when the sample count must be re-resolved. */
-  pthread_mutex_t aa_mutex;      /**< Guards the AA resources. */
+  u32 aa_max_samples;     /**< Highest supported sample count; 1 when none. */
+  atomic_b32 aa_dirty;    /**< Set when the sample count must be re-resolved. */
+  htils_mutex_t aa_mutex; /**< Guards the AA resources. */
 
   u32 max_render_width;  /**< Largest render width the swapchain may take. */
   u32 max_render_height; /**< Largest render height the swapchain may take. */
@@ -477,7 +476,8 @@ typedef struct butter_context {
       *texture_descriptor_pools;     /**< Texture descriptor pools. */
   u32 texture_descriptor_pool_count; /**< Number of entries in @c
                                         texture_descriptor_pools. */
-  pthread_mutex_t texture_descriptor_mutex; /**< Guards texture descriptor allocation. */
+  htils_mutex_t
+      texture_descriptor_mutex; /**< Guards texture descriptor allocation. */
   vk_descriptor_set_layout_t
       texture_descriptor_set_layout; /**< Layout shared by
                                         the texture sets. */

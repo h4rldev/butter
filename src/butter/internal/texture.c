@@ -2,6 +2,7 @@
 
 #include <htils/arena.h>
 #include <htils/basictypes.h>
+#include <htils/thread.h>
 
 #include <butter/internal/memory.h>
 #include <butter/internal/texture.h>
@@ -86,7 +87,7 @@ b32 butter_texture_create_descriptor_set(butter_context_t *context,
     return true;
 
   b32 ok = false;
-  pthread_mutex_lock(&context->texture_descriptor_mutex);
+  htils_mutex_lock(&context->texture_descriptor_mutex);
 
   vk_descriptor_pool_t pool = butter_texture_pool_current(context);
 
@@ -129,7 +130,7 @@ b32 butter_texture_create_descriptor_set(butter_context_t *context,
     pool = VK_NULL_HANDLE;
   }
 
-  pthread_mutex_unlock(&context->texture_descriptor_mutex);
+  htils_mutex_unlock(&context->texture_descriptor_mutex);
   return ok;
 }
 

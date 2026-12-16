@@ -1,10 +1,9 @@
 /***********************************/
 
-#include <pthread.h>
-
 #include <vulkan/vulkan.h>
 
 #include <htils/basictypes.h>
+#include <htils/thread.h>
 
 #include <butter/internal/aa.h>
 #include <butter/internal/init.h>
@@ -961,9 +960,9 @@ b32 butter_create_swapchain(butter_context_t *context, u32 latency_cap,
 
   context->latency_cap = latency_cap;
 
-  pthread_mutex_lock(&context->aa_mutex);
+  htils_mutex_lock(&context->aa_mutex);
   context->aa_samples = butter_aa_resolve_budgeted(context);
-  pthread_mutex_unlock(&context->aa_mutex);
+  htils_mutex_unlock(&context->aa_mutex);
 
   if (context->render_pass &&
       context->render_pass_samples != context->aa_samples) {

@@ -7,6 +7,7 @@ project {
   compile {
     src "src/butter"
     standard gnu11
+    c_flags -DHTILS_THREAD_SAFE
     include "include"
     linker "mold"
     ld_flags -lhtils-threadsafe -lvulkan -ldl

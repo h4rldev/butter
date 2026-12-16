@@ -1,6 +1,6 @@
 /***********************************/
 
-#include <pthread.h>
+#include <htils/thread.h>
 
 #include <butter/internal/init.h>
 #include <butter/internal/present.h>
@@ -60,13 +60,13 @@ static void butter_frame_to_present(butter_context_t *butter,
 
 butter_frame_t *butter_begin_frame(arena_t *arena, butter_t *butter) {
   if (atomic_load(&butter->aa_dirty)) {
-    pthread_mutex_lock(&butter->aa_mutex);
+    htils_mutex_lock(&butter->aa_mutex);
     atomic_store(&butter->aa_dirty, false);
     if (butter_recreate_render_resources(butter))
       butter_rebuild_pipelines(butter);
     else
       butter_log_error("Could not recreate render resources for AA change");
-    pthread_mutex_unlock(&butter->aa_mutex);
+    htils_mutex_unlock(&butter->aa_mutex);
   }
 
   vk_extent2d_t extent = butter->extent;

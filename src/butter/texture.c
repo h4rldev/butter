@@ -1,11 +1,11 @@
 /***********************************/
 
-#include <pthread.h>
 #include <string.h>
 #include <time.h>
 
 #include <htils/arena.h>
 #include <htils/basictypes.h>
+#include <htils/thread.h>
 
 #include <butter/internal/memory.h>
 #include <butter/internal/texture.h>
@@ -27,10 +27,8 @@
  * each texture needed.
  *
  * @param userdata The userdata.
- *
- * @return Always null.
  */
-static void *butter_upload_thread(void *userdata) {
+static void butter_upload_thread(void *userdata) {
   butter_t *butter = (butter_t *)userdata;
   vk_result_t res;
 
@@ -45,7 +43,7 @@ static void *butter_upload_thread(void *userdata) {
       VK_SUCCESS) {
     butter_log_error("Could not allocate upload command buffer: %d", res);
     butter->upload_thread_running = false;
-    return null;
+    return;
   }
 
   vk_fence_create_info_t fence_info = {0};
@@ -56,16 +54,16 @@ static void *butter_upload_thread(void *userdata) {
       VK_SUCCESS) {
     butter_log_error("Could not create upload fence: %d", res);
     butter->upload_thread_running = false;
-    return null;
+    return;
   }
 
   while (butter->upload_thread_running) {
-    pthread_mutex_lock(&butter->upload_mutex);
+    htils_mutex_lock(&butter->upload_mutex);
     while (butter->upload_queue_head == butter->upload_queue_tail &&
            butter->upload_thread_running)
-      pthread_cond_wait(&butter->upload_ready, &butter->upload_mutex);
+      htils_cond_wait(&butter->upload_ready, &butter->upload_mutex);
     if (!butter->upload_thread_running) {
-      pthread_mutex_unlock(&butter->upload_mutex);
+      htils_mutex_unlock(&butter->upload_mutex);
       break;
     }
 
@@ -73,27 +71,27 @@ static void *butter_upload_thread(void *userdata) {
     butter->upload_queue_head =
         (butter->upload_queue_head + 1) % butter->upload_queue_cap;
 
-    pthread_mutex_unlock(&butter->upload_mutex);
+    htils_mutex_unlock(&butter->upload_mutex);
 
     if (upload->cancelled || atomic_load(&upload->texture->upload_cancelled)) {
       butter_destroy_buffer(butter, &upload->staging_buffer);
       atomic_store(&upload->texture->upload_failed, true);
       atomic_store(&upload->texture->upload_ready, false);
       atomic_store(&upload->texture->upload_cancelled, false);
-      pthread_mutex_lock(&butter->upload_mutex);
+      htils_mutex_lock(&butter->upload_mutex);
       upload->failed = true;
-      pthread_mutex_unlock(&butter->upload_mutex);
+      htils_mutex_unlock(&butter->upload_mutex);
       continue;
     }
 
     if ((res = vkResetCommandBuffer(cmd, 0)) != VK_SUCCESS) {
-      pthread_mutex_lock(&butter->upload_mutex);
+      htils_mutex_lock(&butter->upload_mutex);
       butter_log_error("Could not reset upload command buffer: %d", res);
       butter_destroy_buffer(butter, &upload->staging_buffer);
       butter_destroy_texture(butter, upload->texture);
       upload->failed = true;
       atomic_store(&upload->texture->upload_failed, true);
-      pthread_mutex_unlock(&butter->upload_mutex);
+      htils_mutex_unlock(&butter->upload_mutex);
       continue;
     }
 
@@ -101,13 +99,13 @@ static void *butter_upload_thread(void *userdata) {
     begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     if ((res = vkBeginCommandBuffer(cmd, &begin_info)) != VK_SUCCESS) {
-      pthread_mutex_lock(&butter->upload_mutex);
+      htils_mutex_lock(&butter->upload_mutex);
       butter_log_error("Could not begin command buffer: %d", res);
       butter_destroy_buffer(butter, &upload->staging_buffer);
       butter_destroy_texture(butter, upload->texture);
       upload->failed = true;
       atomic_store(&upload->texture->upload_failed, true);
-      pthread_mutex_unlock(&butter->upload_mutex);
+      htils_mutex_unlock(&butter->upload_mutex);
       continue;
     }
 
@@ -148,14 +146,14 @@ static void *butter_upload_thread(void *userdata) {
       dependency_info.pImageMemoryBarriers = &barrier_to_dst;
       vkCmdPipelineBarrier2(cmd, &dependency_info);
 #else
-      pthread_mutex_lock(&butter->upload_mutex);
+      htils_mutex_lock(&butter->upload_mutex);
       butter_log_fatal("How did you get here?");
       butter_destroy_buffer(butter, &upload->staging_buffer);
 
       butter_destroy_texture(butter, upload->texture);
       upload->failed = true;
       atomic_store(&upload->texture->upload_failed, true);
-      pthread_mutex_unlock(&butter->upload_mutex);
+      htils_mutex_unlock(&butter->upload_mutex);
       continue;
 #endif
     }
@@ -219,49 +217,49 @@ static void *butter_upload_thread(void *userdata) {
       dependency_info.pImageMemoryBarriers = &barrier_to_shader;
       vkCmdPipelineBarrier2(cmd, &dependency_info);
 #else
-      pthread_mutex_lock(&butter->upload_mutex);
+      htils_mutex_lock(&butter->upload_mutex);
       butter_log_fatal("How did you get here?");
       butter_destroy_buffer(butter, &upload->staging_buffer);
 
       butter_destroy_texture(butter, upload->texture);
       upload->failed = true;
       atomic_store(&upload->texture->upload_failed, true);
-      pthread_mutex_unlock(&butter->upload_mutex);
+      htils_mutex_unlock(&butter->upload_mutex);
       continue;
 #endif
     }
 
     if ((res = vkEndCommandBuffer(cmd)) != VK_SUCCESS) {
-      pthread_mutex_lock(&butter->upload_mutex);
+      htils_mutex_lock(&butter->upload_mutex);
       butter_log_error("Could not end command buffer: %d", res);
       butter_destroy_buffer(butter, &upload->staging_buffer);
       butter_destroy_texture(butter, upload->texture);
       upload->failed = true;
       atomic_store(&upload->texture->upload_failed, true);
-      pthread_mutex_unlock(&butter->upload_mutex);
+      htils_mutex_unlock(&butter->upload_mutex);
       continue;
     }
 
     if (!butter_texture_create_descriptor_set(butter, upload->texture)) {
-      pthread_mutex_lock(&butter->upload_mutex);
+      htils_mutex_lock(&butter->upload_mutex);
       butter_log_error("Could not create texture descriptor set");
       butter_destroy_buffer(butter, &upload->staging_buffer);
       butter_destroy_texture(butter, upload->texture);
 
       upload->failed = true;
       atomic_store(&upload->texture->upload_failed, true);
-      pthread_mutex_unlock(&butter->upload_mutex);
+      htils_mutex_unlock(&butter->upload_mutex);
       continue;
     }
 
     if ((res = vkResetFences(butter->device, 1, &fence)) != VK_SUCCESS) {
-      pthread_mutex_lock(&butter->upload_mutex);
+      htils_mutex_lock(&butter->upload_mutex);
       butter_log_error("Could not reset upload fence: %d", res);
       butter_destroy_buffer(butter, &upload->staging_buffer);
       butter_destroy_texture(butter, upload->texture);
       upload->failed = true;
       atomic_store(&upload->texture->upload_failed, true);
-      pthread_mutex_unlock(&butter->upload_mutex);
+      htils_mutex_unlock(&butter->upload_mutex);
       continue;
     }
 
@@ -273,7 +271,7 @@ static void *butter_upload_thread(void *userdata) {
     vkQueueSubmit(butter->queue, 1, &submit_info, fence);
     if ((res = vkWaitForFences(butter->device, 1, &fence, true, 1000000000)) !=
         VK_SUCCESS) {
-      pthread_mutex_lock(&butter->upload_mutex);
+      htils_mutex_lock(&butter->upload_mutex);
 
       if (res == VK_TIMEOUT)
         butter_log_error("Timeout waiting for fence, try again");
@@ -284,11 +282,11 @@ static void *butter_upload_thread(void *userdata) {
       butter_destroy_texture(butter, upload->texture);
       upload->failed = true;
       atomic_store(&upload->texture->upload_failed, true);
-      pthread_mutex_unlock(&butter->upload_mutex);
+      htils_mutex_unlock(&butter->upload_mutex);
       continue;
     }
 
-    pthread_mutex_lock(&butter->upload_mutex);
+    htils_mutex_lock(&butter->upload_mutex);
 
     butter_destroy_buffer(butter, &upload->staging_buffer);
 
@@ -296,12 +294,11 @@ static void *butter_upload_thread(void *userdata) {
     atomic_store(&upload->texture->upload_ready, true);
     atomic_store(&upload->texture->upload_failed, false);
     atomic_store(&upload->texture->upload_cancelled, false);
-    pthread_mutex_unlock(&butter->upload_mutex);
+    htils_mutex_unlock(&butter->upload_mutex);
   }
 
   vkDestroyFence(butter->device, fence, null);
   vkFreeCommandBuffers(butter->device, butter->upload_pool_async, 1, &cmd);
-  return null;
 }
 
 //
@@ -633,10 +630,10 @@ void butter_destroy_texture(butter_t *butter, butter_texture_t *texture) {
 
   if (texture->descriptor_set.set != VK_NULL_HANDLE &&
       texture->descriptor_pool != VK_NULL_HANDLE) {
-    pthread_mutex_lock(&butter->texture_descriptor_mutex);
+    htils_mutex_lock(&butter->texture_descriptor_mutex);
     vkFreeDescriptorSets(butter->device, texture->descriptor_pool, 1,
                          &texture->descriptor_set.set);
-    pthread_mutex_unlock(&butter->texture_descriptor_mutex);
+    htils_mutex_unlock(&butter->texture_descriptor_mutex);
     texture->descriptor_set.set = VK_NULL_HANDLE;
     texture->descriptor_pool = VK_NULL_HANDLE;
   }
@@ -685,11 +682,11 @@ void butter_init_texture_upload(butter_t *butter, u32 queue_cap) {
   butter->upload_queue_head = 0;
   butter->upload_queue_tail = 0;
 
-  pthread_mutex_init(&butter->upload_mutex, null);
-  pthread_cond_init(&butter->upload_ready, null);
+  htils_mutex_init(&butter->upload_mutex);
+  htils_cond_init(&butter->upload_ready);
   butter->upload_thread_running = true;
-  if (pthread_create(&butter->upload_thread, null, butter_upload_thread,
-                     butter) != 0) {
+  if (!htils_thread_start(&butter->upload_thread, butter_upload_thread,
+                          butter)) {
     butter_log_error("Could not create upload thread");
     butter->upload_thread_running = false;
     return;
@@ -703,15 +700,15 @@ void butter_stop_texture_uploads(butter_t *butter) {
   if (butter->upload_thread_running == false)
     return;
 
-  pthread_mutex_lock(&butter->upload_mutex);
+  htils_mutex_lock(&butter->upload_mutex);
   butter->upload_thread_running = false;
-  pthread_cond_signal(&butter->upload_ready);
-  pthread_mutex_unlock(&butter->upload_mutex);
+  htils_cond_signal(&butter->upload_ready);
+  htils_mutex_unlock(&butter->upload_mutex);
 
-  pthread_join(butter->upload_thread, null);
+  htils_thread_join(&butter->upload_thread);
 
-  pthread_mutex_destroy(&butter->upload_mutex);
-  pthread_cond_destroy(&butter->upload_ready);
+  htils_mutex_destroy(&butter->upload_mutex);
+  htils_cond_destroy(&butter->upload_ready);
 }
 
 butter_texture_t *butter_submit_texture_upload(butter_t *butter, u32 width,
@@ -747,14 +744,14 @@ butter_texture_t *butter_submit_texture_upload(butter_t *butter, u32 width,
   if (!butter_texture_create_view(butter, texture))
     goto fail;
 
-  pthread_mutex_lock(&butter->upload_mutex);
+  htils_mutex_lock(&butter->upload_mutex);
 
   u32 tail = butter->upload_queue_tail;
   u32 next_tail = (tail + 1) % butter->upload_queue_cap;
 
   if (next_tail == butter->upload_queue_head) {
     butter_log_error("Upload queue full");
-    pthread_mutex_unlock(&butter->upload_mutex);
+    htils_mutex_unlock(&butter->upload_mutex);
     butter_destroy_buffer(butter, &staging_buffer);
     goto fail;
   }
@@ -766,8 +763,8 @@ butter_texture_t *butter_submit_texture_upload(butter_t *butter, u32 width,
   upload->failed = false;
   butter->upload_queue_tail = next_tail;
 
-  pthread_cond_signal(&butter->upload_ready);
-  pthread_mutex_unlock(&butter->upload_mutex);
+  htils_cond_signal(&butter->upload_ready);
+  htils_mutex_unlock(&butter->upload_mutex);
 
   return texture;
 
@@ -780,7 +777,7 @@ void butter_stop_texture_upload(butter_t *butter, butter_texture_t *texture) {
   if (!butter || !texture)
     return;
 
-  pthread_mutex_lock(&butter->upload_mutex);
+  htils_mutex_lock(&butter->upload_mutex);
 
   u32 idx = butter->upload_queue_head;
   while (idx != butter->upload_queue_tail) {
@@ -797,7 +794,7 @@ void butter_stop_texture_upload(butter_t *butter, butter_texture_t *texture) {
     idx = (idx + 1) % butter->upload_queue_cap;
   }
 
-  pthread_mutex_unlock(&butter->upload_mutex);
+  htils_mutex_unlock(&butter->upload_mutex);
 }
 
 void butter_update_texture_region(butter_t *butter, butter_texture_t *texture,
@@ -835,14 +832,14 @@ void butter_update_texture_region(butter_t *butter, butter_texture_t *texture,
 
   memcpy(staging_buffer.mapped, data, data_size);
 
-  pthread_mutex_lock(&butter->upload_mutex);
+  htils_mutex_lock(&butter->upload_mutex);
 
   u32 tail = butter->upload_queue_tail;
   u32 next_tail = (tail + 1) % butter->upload_queue_cap;
 
   if (next_tail == butter->upload_queue_head) {
     butter_log_error("Upload queue full");
-    pthread_mutex_unlock(&butter->upload_mutex);
+    htils_mutex_unlock(&butter->upload_mutex);
     butter_destroy_buffer(butter, &staging_buffer);
     return;
   }
@@ -859,17 +856,17 @@ void butter_update_texture_region(butter_t *butter, butter_texture_t *texture,
   butter->upload_queue_tail = next_tail;
 
   butter->upload_queue_tail = next_tail;
-  pthread_cond_signal(&butter->upload_ready);
+  htils_cond_signal(&butter->upload_ready);
 
   u32 spins = 0;
   while (!upload->ready && !upload->failed && butter->upload_thread_running &&
          spins++ < 1000) {
-    pthread_mutex_unlock(&butter->upload_mutex);
+    htils_mutex_unlock(&butter->upload_mutex);
     nanosleep(&(struct timespec){.tv_nsec = 1000000}, null);
-    pthread_mutex_lock(&butter->upload_mutex);
+    htils_mutex_lock(&butter->upload_mutex);
   }
   b32 failed = upload->failed;
-  pthread_mutex_unlock(&butter->upload_mutex);
+  htils_mutex_unlock(&butter->upload_mutex);
 
   if (failed)
     butter_log_error("Texture region upload failed");

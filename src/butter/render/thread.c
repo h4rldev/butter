@@ -1,6 +1,6 @@
 /***********************************/
 
-#include <pthread.h>
+#include <htils/thread.h>
 
 #include <butter/internal/types.h>
 
@@ -20,27 +20,25 @@
  * @param arg The render context.
  *
  * @pre @c arg cannot be empty.
- *
- * @return Always null.
  */
-static void *render_thread_loop(void *arg) {
+static void render_thread_loop(void *arg) {
   butter_context_t *butter = (butter_context_t *)arg;
 
   while (atomic_load(&butter->render_running)) {
-    pthread_mutex_lock(&butter->render_mutex);
+    htils_mutex_lock(&butter->render_mutex);
 
     while (!atomic_load(&butter->frame_requested) &&
            atomic_load(&butter->render_running)) {
-      pthread_cond_wait(&butter->frame_ready, &butter->render_mutex);
+      htils_cond_wait(&butter->frame_ready, &butter->render_mutex);
     }
 
     if (!atomic_load(&butter->render_running)) {
-      pthread_mutex_unlock(&butter->render_mutex);
+      htils_mutex_unlock(&butter->render_mutex);
       break;
     }
 
     atomic_store(&butter->frame_requested, false);
-    pthread_mutex_unlock(&butter->render_mutex);
+    htils_mutex_unlock(&butter->render_mutex);
 
     if (butter->resize_pending) {
       u32 width = butter->pending_width;
@@ -63,12 +61,11 @@ static void *render_thread_loop(void *arg) {
       }
     }
 
-    pthread_mutex_lock(&butter->render_mutex);
+    htils_mutex_lock(&butter->render_mutex);
     atomic_store(&butter->frame_completed, true);
-    pthread_cond_signal(&butter->frame_done);
-    pthread_mutex_unlock(&butter->render_mutex);
+    htils_cond_signal(&butter->frame_done);
+    htils_mutex_unlock(&butter->render_mutex);
   }
-  return null;
 }
 
 //
@@ -89,19 +86,19 @@ void butter_start_render_thread(butter_t *butter, arena_t *per_frame_arena) {
   atomic_store(&butter->frame_completed, false);
   butter->resize_pending = false;
 
-  pthread_create(&butter->render_thread, null, render_thread_loop, butter);
+  htils_thread_start(&butter->render_thread, render_thread_loop, butter);
 }
 
 void butter_stop_render_thread(butter_t *butter) {
   if (!butter || !atomic_load(&butter->render_running))
     return;
 
-  pthread_mutex_lock(&butter->render_mutex);
+  htils_mutex_lock(&butter->render_mutex);
   atomic_store(&butter->render_running, false);
-  pthread_cond_signal(&butter->frame_ready);
-  pthread_mutex_unlock(&butter->render_mutex);
+  htils_cond_signal(&butter->frame_ready);
+  htils_mutex_unlock(&butter->render_mutex);
 
-  pthread_join(butter->render_thread, null);
+  htils_thread_join(&butter->render_thread);
   atomic_store(&butter->render_running, false);
 }
 
@@ -109,21 +106,21 @@ void butter_request_frame(butter_t *butter) {
   if (!butter || !atomic_load(&butter->render_running))
     return;
 
-  pthread_mutex_lock(&butter->render_mutex);
+  htils_mutex_lock(&butter->render_mutex);
   atomic_store(&butter->frame_requested, true);
   atomic_store(&butter->frame_completed, false);
-  pthread_cond_signal(&butter->frame_ready);
-  pthread_mutex_unlock(&butter->render_mutex);
+  htils_cond_signal(&butter->frame_ready);
+  htils_mutex_unlock(&butter->render_mutex);
 }
 
 void butter_wait_for_frame(butter_t *butter) {
   if (!butter || !atomic_load(&butter->render_running))
     return;
 
-  pthread_mutex_lock(&butter->render_mutex);
+  htils_mutex_lock(&butter->render_mutex);
   while (!atomic_load(&butter->frame_completed))
-    pthread_cond_wait(&butter->frame_done, &butter->render_mutex);
-  pthread_mutex_unlock(&butter->render_mutex);
+    htils_cond_wait(&butter->frame_done, &butter->render_mutex);
+  htils_mutex_unlock(&butter->render_mutex);
 }
 
 b32 butter_is_render_thread_running(const butter_t *butter) {

@@ -1,9 +1,8 @@
 /***********************************/
 
-#include <pthread.h>
-
 #include <htils/arena.h>
 #include <htils/basictypes.h>
+#include <htils/thread.h>
 
 #include <butter/internal/check.h>
 #include <butter/internal/init.h>
@@ -106,13 +105,13 @@ void butter_set_vsync(butter_t *butter, b32 vsync) {
   if (butter->vsync == vsync)
     return;
 
-  pthread_mutex_lock(&butter->render_mutex);
+  htils_mutex_lock(&butter->render_mutex);
   butter->vsync = vsync;
   butter->resize_pending = true;
   butter->pending_width = butter->extent.width;
   butter->pending_height = butter->extent.height;
   butter->swapchain_dirty = true;
-  pthread_mutex_unlock(&butter->render_mutex);
+  htils_mutex_unlock(&butter->render_mutex);
 
   if (atomic_load(&butter->render_running)) {
     butter_request_frame(butter);
@@ -133,15 +132,15 @@ void butter_set_pending_resize(butter_t *butter, u32 width, u32 height) {
   if (!butter)
     return;
 
-  pthread_mutex_lock(&butter->render_mutex);
+  htils_mutex_lock(&butter->render_mutex);
   if (!butter->resize_pending && width == butter->extent.width &&
       height == butter->extent.height) {
-    pthread_mutex_unlock(&butter->render_mutex);
+    htils_mutex_unlock(&butter->render_mutex);
     return;
   }
 
   butter->pending_width = width;
   butter->pending_height = height;
   butter->resize_pending = true;
-  pthread_mutex_unlock(&butter->render_mutex);
+  htils_mutex_unlock(&butter->render_mutex);
 }

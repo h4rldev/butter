@@ -8,6 +8,44 @@
 
 /***********************************/
 
+/**
+ * @brief Reads one arena's stats into @c out; leaves it invalid when null.
+ */
+static void butter_stats_read_arena(arena_t *arena, butter_arena_stats_t *out) {
+  if (!arena)
+    return;
+
+  arena_stats_t stats = arena_get_stats(arena);
+  out->reserved = stats.reserved;
+  out->committed = stats.committed;
+  out->used = stats.used;
+  out->peak = stats.peak;
+  out->valid = true;
+}
+
+//
+//
+//
+
+/**
+ * @brief Adds a valid arena's stats into the total.
+ */
+static void butter_stats_add_arena(butter_arena_stats_t *total,
+                                   const butter_arena_stats_t *arena) {
+  if (!arena->valid)
+    return;
+
+  total->reserved += arena->reserved;
+  total->committed += arena->committed;
+  total->used += arena->used;
+  total->peak += arena->peak;
+  total->valid = true;
+}
+
+//
+//
+//
+
 b32 butter_get_stats(butter_t *butter, butter_stats_t *out) {
   butter_context_t *context = (butter_context_t *)butter;
   if (!context || !out)
@@ -38,5 +76,24 @@ b32 butter_get_stats(butter_t *butter, butter_stats_t *out) {
   out->vram_budget = atomic_load(&context->stats.vram_budget);
   out->memory_budget_valid = atomic_load(&context->stats.vram_budget_valid);
 
+  return true;
+}
+
+b32 butter_get_memory_stats(butter_t *butter, butter_memory_stats_t *out) {
+  butter_context_t *context = (butter_context_t *)butter;
+  if (!context || !out)
+    return false;
+
+  *out = (butter_memory_stats_t){0};
+  butter_stats_read_arena(context->arena, &out->context);
+  butter_stats_read_arena(context->swapchain_arena, &out->swapchain);
+  butter_stats_read_arena(context->attachment_arena, &out->attachment);
+  if (context->render_arena != context->arena)
+    butter_stats_read_arena(context->render_arena, &out->render);
+
+  butter_stats_add_arena(&out->total, &out->context);
+  butter_stats_add_arena(&out->total, &out->swapchain);
+  butter_stats_add_arena(&out->total, &out->attachment);
+  butter_stats_add_arena(&out->total, &out->render);
   return true;
 }

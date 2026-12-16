@@ -215,6 +215,25 @@ typedef struct {
                               frame. */
 } butter_stats_t;
 
+typedef struct {
+  u64 reserved;  /**< Bytes reserved from the OS. */
+  u64 committed; /**< Bytes currently committed, header included. */
+  u64 used;      /**< Bytes currently handed out, header excluded. */
+  u64 peak;      /**< Largest @c used since the arena was created. */
+  b32 valid;     /**< False when the arena is not present. */
+} butter_arena_stats_t;
+
+typedef struct {
+  butter_arena_stats_t context;    /**< Persistent arena given to
+                                      @ref butter_init; includes any caller
+                                      allocations from the same arena. */
+  butter_arena_stats_t swapchain;  /**< Swapchain-generation resources. */
+  butter_arena_stats_t attachment; /**< Swapchain attachment resources. */
+  butter_arena_stats_t render;     /**< Per-frame arena given to
+                                      @ref butter_start_render_thread. */
+  butter_arena_stats_t total;      /**< Sum of the valid arenas. */
+} butter_memory_stats_t;
+
 typedef enum butter_aa_mode butter_aa_mode_t;
 
 typedef struct {

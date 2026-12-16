@@ -25,27 +25,49 @@ typedef struct {
 //
 //
 
-/**
- * @brief Logs the process's current resident memory.
- * @details Reads Rss and Pss from @c /proc/self/smaps_rollup and logs them
- * under the given tag.
- *
- * @param tag Label identifying the checkpoint.
- */
 static void print_rss(const char *tag) {
-  FILE *f = fopen("/proc/self/smaps_rollup", "r");
-  if (!f)
-    return;
-  char line[128];
   unsigned long rss = 0, pss = 0;
-  while (fgets(line, sizeof line, f)) {
-    if (sscanf(line, "Rss: %lu kB", &rss) == 1)
-      continue;
-    sscanf(line, "Pss: %lu kB", &pss);
+  FILE *f = fopen("/proc/self/smaps_rollup", "r");
+  if (f) {
+    char line[128];
+    while (fgets(line, sizeof line, f)) {
+      if (sscanf(line, "Rss: %lu kB", &rss) == 1)
+        continue;
+      sscanf(line, "Pss: %lu kB", &pss);
+    }
+    fclose(f);
   }
-  fclose(f);
   fprintf(stderr, "%s: Rss=%.2f MiB Pss=%.2f MiB\n", tag, rss / 1024.0,
           pss / 1024.0);
+}
+
+//
+//
+//
+
+static void print_arena(const char *name, const butter_arena_stats_t *arena) {
+  if (!arena->valid)
+    return;
+  fprintf(stderr,
+          "%s arena: reserved=%.2f MiB committed=%.2f MiB used=%.2f MiB "
+          "peak=%.2f MiB\n",
+          name, arena->reserved / 1048576.0, arena->committed / 1048576.0,
+          arena->used / 1048576.0, arena->peak / 1048576.0);
+}
+
+//
+//
+//
+
+static void print_arenas(butter_t *butter) {
+  butter_memory_stats_t stats = {0};
+  if (!butter_get_memory_stats(butter, &stats))
+    return;
+  print_arena("context", &stats.context);
+  print_arena("swapchain", &stats.swapchain);
+  print_arena("attachment", &stats.attachment);
+  print_arena("render", &stats.render);
+  print_arena("total", &stats.total);
 }
 
 //
@@ -108,6 +130,7 @@ int main(void) {
   }
 
   print_rss("butter");
+  print_arenas(butter);
 
   app_state_t state = {.window = &window};
   bread_window_set_event_callback(&window, bread_event_callback, &state);

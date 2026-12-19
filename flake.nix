@@ -5,8 +5,11 @@
     nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
     conjure.url = "git+ssh://git@codeberg.org/h4rl/conjure";
-    bread.url = "git+ssh://git@codeberg.org/h4rl/bread";
     htils.url = "github:h4rldev/htils";
+    bread = {
+      url = "git+ssh://git@codeberg.org/h4rl/bread";
+      inputs.htils.follows = "htils";
+    };
   };
 
   outputs = {

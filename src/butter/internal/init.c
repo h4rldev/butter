@@ -187,7 +187,7 @@ static b32 butter_init_textures(butter_context_t *context, arena_t *arena) {
 
   struct butter_texture *default_texture = butter_create_texture(
       context, CHECKER_SIZE, CHECKER_SIZE, VK_FORMAT_R8G8B8A8_SRGB,
-      checker_data, sizeof(checker_data), default_sampler);
+      checker_data, sizeof(checker_data), default_sampler, false);
 
   if (default_texture->image == VK_NULL_HANDLE) {
     butter_log_fatal("Failed to create default fallback texture");

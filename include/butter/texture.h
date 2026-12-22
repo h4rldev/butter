@@ -19,6 +19,7 @@
  * @param data The data.
  * @param data_size The size of the data.
  * @param sampler The sampler.
+ * @param generate_mips True to generate a full mip chain.
  *
  * @pre
  * - @c butter must be a valid butter context.
@@ -33,7 +34,8 @@
  */
 butter_texture_t *butter_create_texture(butter_t *butter, u32 width, u32 height,
                                         vk_format_t format, const void *data,
-                                        u64 data_size, vk_sampler_t sampler);
+                                        u64 data_size, vk_sampler_t sampler,
+                                        b32 generate_mips);
 //
 //
 //
@@ -101,6 +103,7 @@ void butter_stop_texture_uploads(butter_t *butter);
  * @param data The data.
  * @param data_size The size of the data.
  * @param sampler The sampler.
+ * @param generate_mips True to generate a full mip chain.
  *
  * @pre
  * - @c butter must be a valid butter context.
@@ -116,7 +119,8 @@ void butter_stop_texture_uploads(butter_t *butter);
 butter_texture_t *butter_submit_texture_upload(butter_t *butter, u32 width,
                                                u32 height, vk_format_t format,
                                                const void *data, u64 data_size,
-                                               vk_sampler_t sampler);
+                                               vk_sampler_t sampler,
+                                               b32 generate_mips);
 
 //
 //
@@ -144,7 +148,8 @@ void butter_stop_texture_upload(butter_t *butter, butter_texture_t *texture);
  * @brief Update a sub-region of an existing texture.
  * @details Stages @c data_size bytes and asynchronously writes them into the
  * rectangle @c (x, y, w, h) of the texture, leaving the rest untouched. Data
- * must be tightly packed rows in the texture's format.
+ * must be tightly packed rows in the texture's format. A texture with a mip
+ * chain has the whole chain regenerated from level 0 afterwards.
  *
  * @param butter The butter context.
  * @param texture The texture to update (image and view already created).

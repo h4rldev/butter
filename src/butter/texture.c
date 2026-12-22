@@ -21,6 +21,213 @@
 
 /***********************************/
 
+/** @brief Texture image barrier transition kind. */
+typedef enum {
+  BUTTER_TEXTURE_BARRIER_UNDEFINED_TO_DST,
+  BUTTER_TEXTURE_BARRIER_DST_TO_SRC,
+  BUTTER_TEXTURE_BARRIER_TO_SHADER_SRC,
+  BUTTER_TEXTURE_BARRIER_TO_SHADER_DST,
+} butter_texture_barrier_kind_t;
+
+/**
+ * @brief Full mip chain length for a texture size.
+ *
+ * @param width The texture width in texels.
+ * @param height The texture height in texels.
+ *
+ * @return The number of mip levels, including level 0 (at least 1).
+ */
+static u32 butter_texture_mip_levels(u32 width, u32 height) {
+  u32 size = width > height ? width : height;
+  u32 levels = 1;
+  while (size > 1) {
+    size >>= 1;
+    levels++;
+  }
+  return levels;
+}
+
+//
+//
+//
+
+/**
+ * @brief Record one image layout transition for a texture.
+ *
+ * @param butter The butter context.
+ * @param cmd The command buffer to record into.
+ * @param image The texture image.
+ * @param base_mip The first mip level of the transition.
+ * @param level_count The number of mip levels in the transition.
+ * @param kind The transition to record.
+ */
+static void butter_texture_barrier(butter_t *butter, vk_command_buffer_t cmd,
+                                   vk_image_t image, u32 base_mip,
+                                   u32 level_count,
+                                   butter_texture_barrier_kind_t kind) {
+  if ((butter->available_vulkan_features & BUTTER_FEATURE_SYNCHRONIZATION_2) ==
+      0) {
+    vk_image_memory_barrier_t barrier = {0};
+    barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    barrier.image = image;
+    barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    barrier.subresourceRange.baseMipLevel = base_mip;
+    barrier.subresourceRange.levelCount = level_count;
+    barrier.subresourceRange.layerCount = 1;
+
+    vk_pipeline_stage_flags_t src_stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+    vk_pipeline_stage_flags_t dst_stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+    switch (kind) {
+    case BUTTER_TEXTURE_BARRIER_UNDEFINED_TO_DST:
+      barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+      barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+      barrier.srcAccessMask = 0;
+      barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+      src_stage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+      break;
+    case BUTTER_TEXTURE_BARRIER_DST_TO_SRC:
+      barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+      barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+      barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+      barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+      break;
+    case BUTTER_TEXTURE_BARRIER_TO_SHADER_SRC:
+      barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+      barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+      barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+      barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+      dst_stage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+      break;
+    case BUTTER_TEXTURE_BARRIER_TO_SHADER_DST:
+      barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+      barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+      barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+      barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+      dst_stage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+      break;
+    }
+
+    vkCmdPipelineBarrier(cmd, src_stage, dst_stage, 0, 0, null, 0, null, 1,
+                         &barrier);
+    return;
+  }
+
+#ifdef VK_API_VERSION_1_3
+  vk_image_memory_barrier2_t barrier = {0};
+  barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+  barrier.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+  barrier.dstStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+  barrier.image = image;
+  barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+  barrier.subresourceRange.baseMipLevel = base_mip;
+  barrier.subresourceRange.levelCount = level_count;
+  barrier.subresourceRange.layerCount = 1;
+
+  switch (kind) {
+  case BUTTER_TEXTURE_BARRIER_UNDEFINED_TO_DST:
+    barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.srcAccessMask = 0;
+    barrier.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    barrier.srcStageMask = VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT;
+    break;
+  case BUTTER_TEXTURE_BARRIER_DST_TO_SRC:
+    barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT;
+    break;
+  case BUTTER_TEXTURE_BARRIER_TO_SHADER_SRC:
+    barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT;
+    barrier.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT;
+    barrier.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+    break;
+  case BUTTER_TEXTURE_BARRIER_TO_SHADER_DST:
+    barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT;
+    barrier.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+    break;
+  }
+
+  vk_dependency_info_t dependency_info = {0};
+  dependency_info.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+  dependency_info.imageMemoryBarrierCount = 1;
+  dependency_info.pImageMemoryBarriers = &barrier;
+  vkCmdPipelineBarrier2(cmd, &dependency_info);
+#else
+  (void)kind;
+  butter_log_fatal("How did you get here?");
+#endif
+}
+
+//
+//
+//
+
+/**
+ * @brief Blit the mip chain from level 0 and move every level to shader read.
+ *
+ * @param butter The butter context.
+ * @param cmd The command buffer to record into.
+ * @param texture The texture whose level 0 was just written.
+ * @pre Mip level 0 is in @c VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL.
+ */
+static void butter_texture_transition_to_shader(butter_t *butter,
+                                                vk_command_buffer_t cmd,
+                                                butter_texture_t *texture) {
+  u32 levels = texture->mip_levels ? texture->mip_levels : 1;
+  if (levels <= 1) {
+    butter_texture_barrier(butter, cmd, texture->image, 0, 1,
+                           BUTTER_TEXTURE_BARRIER_TO_SHADER_DST);
+    return;
+  }
+
+  u32 src_w = texture->width;
+  u32 src_h = texture->height;
+  for (u32 level = 0; level + 1 < levels; level++) {
+    u32 dst_w = src_w > 1 ? src_w / 2 : 1;
+    u32 dst_h = src_h > 1 ? src_h / 2 : 1;
+
+    butter_texture_barrier(butter, cmd, texture->image, level, 1,
+                           BUTTER_TEXTURE_BARRIER_DST_TO_SRC);
+    butter_texture_barrier(butter, cmd, texture->image, level + 1, 1,
+                           BUTTER_TEXTURE_BARRIER_UNDEFINED_TO_DST);
+
+    vk_image_blit_t blit = {0};
+    blit.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    blit.srcSubresource.mipLevel = level;
+    blit.srcSubresource.baseArrayLayer = 0;
+    blit.srcSubresource.layerCount = 1;
+    blit.srcOffsets[0] = (vk_offset3d_t){0, 0, 0};
+    blit.srcOffsets[1] = (vk_offset3d_t){(i32)src_w, (i32)src_h, 1};
+    blit.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    blit.dstSubresource.mipLevel = level + 1;
+    blit.dstSubresource.baseArrayLayer = 0;
+    blit.dstSubresource.layerCount = 1;
+    blit.dstOffsets[0] = (vk_offset3d_t){0, 0, 0};
+    blit.dstOffsets[1] = (vk_offset3d_t){(i32)dst_w, (i32)dst_h, 1};
+    vkCmdBlitImage(cmd, texture->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                   texture->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
+                   &blit, VK_FILTER_LINEAR);
+
+    src_w = dst_w;
+    src_h = dst_h;
+  }
+
+  butter_texture_barrier(butter, cmd, texture->image, 0, levels - 1,
+                         BUTTER_TEXTURE_BARRIER_TO_SHADER_SRC);
+  butter_texture_barrier(butter, cmd, texture->image, levels - 1, 1,
+                         BUTTER_TEXTURE_BARRIER_TO_SHADER_DST);
+}
+
+//
+//
+//
+
 /**
  * @brief The Upload thread.
  * @details The upload thread, goes through the upload queue and tries to upload
@@ -178,56 +385,7 @@ static void butter_upload_thread(void *userdata) {
     vkCmdCopyBufferToImage(cmd, upload->staging_buffer.handle,
                            upload->texture->image,
                            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-
-    if ((butter->available_vulkan_features &
-         BUTTER_FEATURE_SYNCHRONIZATION_2) == 0) {
-      vk_image_memory_barrier_t barrier_to_shader = {0};
-      barrier_to_shader.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-      barrier_to_shader.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-      barrier_to_shader.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-      barrier_to_shader.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-      barrier_to_shader.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-      barrier_to_shader.image = upload->texture->image;
-      barrier_to_shader.subresourceRange = (vk_image_subresource_range_t){0};
-      barrier_to_shader.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-      barrier_to_shader.subresourceRange.levelCount = 1;
-      barrier_to_shader.subresourceRange.layerCount = 1;
-
-      vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                           VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, null, 0,
-                           null, 1, &barrier_to_shader);
-    } else {
-#ifdef VK_API_VERSION_1_3
-      vk_image_memory_barrier2_t barrier_to_shader = {0};
-      barrier_to_shader.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
-      barrier_to_shader.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
-      barrier_to_shader.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-      barrier_to_shader.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
-      barrier_to_shader.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT;
-      barrier_to_shader.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-      barrier_to_shader.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-      barrier_to_shader.image = upload->texture->image;
-      barrier_to_shader.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-      barrier_to_shader.subresourceRange.levelCount = 1;
-      barrier_to_shader.subresourceRange.layerCount = 1;
-
-      vk_dependency_info_t dependency_info = {0};
-      dependency_info.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
-      dependency_info.imageMemoryBarrierCount = 1;
-      dependency_info.pImageMemoryBarriers = &barrier_to_shader;
-      vkCmdPipelineBarrier2(cmd, &dependency_info);
-#else
-      htils_mutex_lock(&butter->upload_mutex);
-      butter_log_fatal("How did you get here?");
-      butter_destroy_buffer(butter, &upload->staging_buffer);
-
-      butter_destroy_texture(butter, upload->texture);
-      upload->failed = true;
-      atomic_store(&upload->texture->upload_failed, true);
-      htils_mutex_unlock(&butter->upload_mutex);
-      continue;
-#endif
-    }
+    butter_texture_transition_to_shader(butter, cmd, upload->texture);
 
     if ((res = vkEndCommandBuffer(cmd)) != VK_SUCCESS) {
       htils_mutex_lock(&butter->upload_mutex);
@@ -376,7 +534,8 @@ static b32 butter_texture_wait_idle(butter_t *butter) {
 
 butter_texture_t *butter_create_texture(butter_t *butter, u32 width, u32 height,
                                         vk_format_t format, const void *data,
-                                        u64 data_size, vk_sampler_t sampler) {
+                                        u64 data_size, vk_sampler_t sampler,
+                                        b32 generate_mips) {
   if (!butter) {
     butter_log_error("Butter instance not initialized");
     return null;
@@ -411,18 +570,21 @@ butter_texture_t *butter_create_texture(butter_t *butter, u32 width, u32 height,
       arena_alloc_zeroed(butter->arena, butter_texture_t, 1);
   texture->width = width;
   texture->height = height;
+  texture->mip_levels =
+      generate_mips ? butter_texture_mip_levels(width, height) : 1;
   texture->format = format;
   texture->sampler = sampler;
-  atomic_store(&texture->upload_cancelled, false);
   atomic_store(&texture->is_upload, true);
   atomic_store(&texture->upload_ready, true);
   atomic_store(&texture->upload_failed, false);
+  atomic_store(&texture->upload_cancelled, false);
 
   vk_result_t res;
-
-  if (!butter_texture_create_image(butter, texture,
-                                   VK_IMAGE_USAGE_TRANSFER_DST_BIT |
-                                       VK_IMAGE_USAGE_SAMPLED_BIT))
+  vk_image_usage_flags_t usage =
+      VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+  if (texture->mip_levels > 1)
+    usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+  if (!butter_texture_create_image(butter, texture, usage))
     goto fail;
 
   butter_buffer_t staging_buffer = butter_create_buffer(
@@ -515,52 +677,7 @@ butter_texture_t *butter_create_texture(butter_t *butter, u32 width, u32 height,
 
   vkCmdCopyBufferToImage(cmd, staging_buffer.handle, texture->image,
                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-
-  if ((butter->available_vulkan_features & BUTTER_FEATURE_SYNCHRONIZATION_2) ==
-      0) {
-
-    vk_image_memory_barrier_t barrier_to_shader = {0};
-    barrier_to_shader.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-    barrier_to_shader.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-    barrier_to_shader.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    barrier_to_shader.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    barrier_to_shader.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-    barrier_to_shader.image = texture->image;
-    barrier_to_shader.subresourceRange = (vk_image_subresource_range_t){0};
-    barrier_to_shader.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    barrier_to_shader.subresourceRange.levelCount = 1;
-    barrier_to_shader.subresourceRange.layerCount = 1;
-
-    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                         VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, null, 0,
-                         null, 1, &barrier_to_shader);
-
-  } else {
-#ifdef VK_API_VERSION_1_3
-    vk_image_memory_barrier2_t barrier_to_shader = {0};
-    barrier_to_shader.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
-    barrier_to_shader.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
-    barrier_to_shader.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-    barrier_to_shader.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
-    barrier_to_shader.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT;
-    barrier_to_shader.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-    barrier_to_shader.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    barrier_to_shader.image = texture->image;
-    barrier_to_shader.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    barrier_to_shader.subresourceRange.levelCount = 1;
-    barrier_to_shader.subresourceRange.layerCount = 1;
-
-    vk_dependency_info_t dependency_info = {0};
-    dependency_info.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
-    dependency_info.imageMemoryBarrierCount = 1;
-    dependency_info.pImageMemoryBarriers = &barrier_to_shader;
-    vkCmdPipelineBarrier2(cmd, &dependency_info);
-#else
-    butter_log_fatal("How did you get here?");
-    butter_destroy_buffer(butter, &staging_buffer);
-    goto fail;
-#endif
-  }
+  butter_texture_transition_to_shader(butter, cmd, texture);
 
   if ((res = vkEndCommandBuffer(cmd)) != VK_SUCCESS) {
     butter_log_error("Could not end command buffer: %d", res);
@@ -714,12 +831,15 @@ void butter_stop_texture_uploads(butter_t *butter) {
 butter_texture_t *butter_submit_texture_upload(butter_t *butter, u32 width,
                                                u32 height, vk_format_t format,
                                                const void *data, u64 data_size,
-                                               vk_sampler_t sampler) {
+                                               vk_sampler_t sampler,
+                                               b32 generate_mips) {
   butter_texture_t *texture =
       arena_alloc_zeroed(butter->arena, butter_texture_t, 1);
   *texture = (butter_texture_t){0};
   texture->width = width;
   texture->height = height;
+  texture->mip_levels =
+      generate_mips ? butter_texture_mip_levels(width, height) : 1;
   texture->format = format;
   texture->sampler = sampler;
   atomic_store(&texture->is_upload, true);
@@ -736,9 +856,11 @@ butter_texture_t *butter_submit_texture_upload(butter_t *butter, u32 width,
 
   memcpy(staging_buffer.mapped, data, data_size);
 
-  if (!butter_texture_create_image(butter, texture,
-                                   VK_IMAGE_USAGE_TRANSFER_DST_BIT |
-                                       VK_IMAGE_USAGE_SAMPLED_BIT))
+  vk_image_usage_flags_t usage =
+      VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+  if (texture->mip_levels > 1)
+    usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+  if (!butter_texture_create_image(butter, texture, usage))
     goto fail;
 
   if (!butter_texture_create_view(butter, texture))

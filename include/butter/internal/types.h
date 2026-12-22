@@ -121,6 +121,7 @@ struct butter_texture {
   vk_device_memory_t memory; /**< Memory bound to the image. */
   u32 width;                 /**< Width in pixels. */
   u32 height;                /**< Height in pixels. */
+  u32 mip_levels;            /**< Mip levels in the image (1 = none). */
   vk_format_t format;        /**< Image format. */
   struct butter_descriptor_set
       descriptor_set; /**< Set 0 holding this texture's combined image sampler

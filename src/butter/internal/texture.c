@@ -142,7 +142,7 @@ b32 butter_texture_create_image(butter_context_t *context,
   image_info.imageType = VK_IMAGE_TYPE_2D;
   image_info.format = texture->format;
   image_info.extent = (vk_extent3d_t){texture->width, texture->height, 1};
-  image_info.mipLevels = 1;
+  image_info.mipLevels = texture->mip_levels ? texture->mip_levels : 1;
   image_info.arrayLayers = 1;
   image_info.samples = VK_SAMPLE_COUNT_1_BIT;
   image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
@@ -196,7 +196,8 @@ b32 butter_texture_create_view(butter_context_t *context,
   image_view_info.format = texture->format;
   image_view_info.subresourceRange = (vk_image_subresource_range_t){0};
   image_view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-  image_view_info.subresourceRange.levelCount = 1;
+  image_view_info.subresourceRange.levelCount =
+      texture->mip_levels ? texture->mip_levels : 1;
   image_view_info.subresourceRange.layerCount = 1;
 
   vk_result_t res;
@@ -222,6 +223,7 @@ b32 butter_texture_init_target(butter_context_t *context,
 
   texture->width = width;
   texture->height = height;
+  texture->mip_levels = 1;
   texture->format = format;
   texture->sampler = sampler;
   atomic_store(&texture->is_upload, false);

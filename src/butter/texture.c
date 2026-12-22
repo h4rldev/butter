@@ -496,7 +496,8 @@ static u32 butter_texture_bytes_per_pixel(vk_format_t format) {
 //
 
 static b32 butter_texture_wait_idle(butter_t *butter) {
-  if (butter_is_render_thread_running(butter))
+  if (butter_is_render_thread_running(butter) &&
+      !butter_is_render_thread(butter))
     butter_wait_for_frame(butter);
 
   if (butter->available_vulkan_features & BUTTER_FEATURE_TIMELINE_SEMAPHORE) {

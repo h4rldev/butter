@@ -12,6 +12,8 @@
 
 /***********************************/
 
+static thread_local butter_t *active_render_thread = null;
+
 /**
  * @brief Render thread loop.
  * @details The render thread loop, waits for a frame to be requested, and then
@@ -23,6 +25,7 @@
  */
 static void render_thread_loop(void *arg) {
   butter_context_t *butter = (butter_context_t *)arg;
+  active_render_thread = butter;
 
   while (atomic_load(&butter->render_running)) {
     htils_mutex_lock(&butter->render_mutex);
@@ -66,6 +69,8 @@ static void render_thread_loop(void *arg) {
     htils_cond_signal(&butter->frame_done);
     htils_mutex_unlock(&butter->render_mutex);
   }
+
+  active_render_thread = null;
 }
 
 //
@@ -125,4 +130,8 @@ void butter_wait_for_frame(butter_t *butter) {
 
 b32 butter_is_render_thread_running(const butter_t *butter) {
   return butter ? (b32)atomic_load(&butter->render_running) : false;
+}
+
+b32 butter_is_render_thread(const butter_t *butter) {
+  return butter && active_render_thread == butter;
 }

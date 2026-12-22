@@ -89,6 +89,22 @@ b32 butter_is_render_thread_running(const butter_t *butter);
 //
 
 /**
+ * @brief Check if the caller is the render thread for a context.
+ *
+ * @param butter The butter context.
+ *
+ * @pre @c butter must be a valid butter context.
+ *
+ * @return true if the calling thread is @c butter's render thread, false
+ * otherwise.
+ */
+b32 butter_is_render_thread(const butter_t *butter);
+
+//
+//
+//
+
+/**
  * @brief Check if the last requested frame has completed.
  * @details Non-blocking. Use this to poll completion while keeping the
  * caller's event loop alive (e.g. dispatching the window system) instead of

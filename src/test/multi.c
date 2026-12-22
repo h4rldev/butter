@@ -269,6 +269,8 @@ int main(void) {
       .arena = arena,
   };
 
+  bread_window_set_class(&window, "butter-multi");
+  bread_set_process_name("butter-multi");
   bread_window_init(&window);
 
   bread_backend_type_t be = bread_get_backend_type();

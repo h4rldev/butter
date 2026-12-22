@@ -654,6 +654,8 @@ int main(void) {
       .arena = arena,
   };
 
+  bread_window_set_class(&window, "butter-multi-texture");
+  bread_set_process_name("butter-multi-texture");
   bread_window_init(&window);
 
   bread_backend_type_t be = bread_get_backend_type();

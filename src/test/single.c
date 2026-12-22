@@ -105,6 +105,8 @@ int main(void) {
       .arena = arena,
   };
 
+  bread_window_set_class(&window, "butter-single");
+  bread_set_process_name("butter-single");
   bread_window_init(&window);
   print_rss("bread");
 

@@ -10,11 +10,11 @@
         "nixpkgs": "nixpkgs_2"
       },
       "locked": {
-        "lastModified": 1797727895,
-        "narHash": "sha256-hoLgTm3e4kCOdpuVpepMgilOBRvhTopdNPKUmhVyDfM=",
+        "lastModified": 1797981364,
+        "narHash": "sha256-Ars/fNMywTrN3CDBTig30v7miR1I7YkESbFwIWIyG5w=",
         "ref": "refs/heads/main",
-        "rev": "a50900b9cdb6c2a2ba87779a60cacb88f3ae7e96",
-        "revCount": 82,
+        "rev": "bf8151b7c8d087522c86eb3c5bfc73169820caf1",
+        "revCount": 84,
         "type": "git",
         "url": "ssh://git@codeberg.org/h4rl/bread"
       },

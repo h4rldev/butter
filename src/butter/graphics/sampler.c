@@ -16,6 +16,7 @@ butter_sampler_desc_t butter_sampler_desc_linear_clamp(void) {
       .address_mode_v = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
       .address_mode_w = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
       .max_anisotropy = 0.0f,
+      .max_lod = VK_LOD_CLAMP_NONE,
       .compare_enable = false,
       .compare_op = VK_COMPARE_OP_NEVER,
   };
@@ -30,6 +31,7 @@ butter_sampler_desc_t butter_sampler_desc_linear_repeat(void) {
       .address_mode_v = VK_SAMPLER_ADDRESS_MODE_REPEAT,
       .address_mode_w = VK_SAMPLER_ADDRESS_MODE_REPEAT,
       .max_anisotropy = 0.0f,
+      .max_lod = VK_LOD_CLAMP_NONE,
       .compare_enable = false,
       .compare_op = VK_COMPARE_OP_NEVER,
   };
@@ -44,6 +46,7 @@ butter_sampler_desc_t butter_sampler_desc_nearest_clamp(void) {
       .address_mode_v = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
       .address_mode_w = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
       .max_anisotropy = 0.0f,
+      .max_lod = VK_LOD_CLAMP_NONE,
       .compare_enable = false,
       .compare_op = VK_COMPARE_OP_NEVER,
   };
@@ -58,6 +61,7 @@ butter_sampler_desc_t butter_sampler_desc_anisotropic(f32 max_anisotropy) {
       .address_mode_v = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
       .address_mode_w = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
       .max_anisotropy = max_anisotropy,
+      .max_lod = VK_LOD_CLAMP_NONE,
       .compare_enable = false,
       .compare_op = VK_COMPARE_OP_NEVER,
   };
@@ -71,7 +75,6 @@ vk_sampler_t butter_create_sampler(butter_t *butter,
   }
 
   vk_result_t res;
-
   vk_sampler_create_info_t sampler_info = {0};
   sampler_info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
   sampler_info.magFilter = desc->mag_filter;
@@ -81,10 +84,25 @@ vk_sampler_t butter_create_sampler(butter_t *butter,
   sampler_info.addressModeV = desc->address_mode_v;
   sampler_info.addressModeW = desc->address_mode_w;
   sampler_info.minLod = 0.0f;
-  sampler_info.maxLod = VK_LOD_CLAMP_NONE;
+  sampler_info.maxLod = desc->max_lod;
   sampler_info.borderColor = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
-  sampler_info.anisotropyEnable = desc->max_anisotropy > 1.0f;
-  sampler_info.maxAnisotropy = desc->max_anisotropy;
+  sampler_info.anisotropyEnable = false;
+  sampler_info.maxAnisotropy = 1.0f;
+  if (desc->max_anisotropy > 1.0f) {
+    vk_physical_device_properties_t props = {0};
+    vkGetPhysicalDeviceProperties(butter->physical_device, &props);
+
+    VkPhysicalDeviceFeatures features = {0};
+    vkGetPhysicalDeviceFeatures(butter->physical_device, &features);
+    f32 max_anisotropy = props.limits.maxSamplerAnisotropy;
+    if (features.samplerAnisotropy && max_anisotropy > 1.0f) {
+      sampler_info.anisotropyEnable = true;
+      sampler_info.maxAnisotropy = desc->max_anisotropy < max_anisotropy
+                                       ? desc->max_anisotropy
+                                       : max_anisotropy;
+    }
+  }
+
   sampler_info.compareEnable = desc->compare_enable;
   sampler_info.compareOp = desc->compare_op;
 

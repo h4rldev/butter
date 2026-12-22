@@ -245,4 +245,29 @@ void butter_texture_deregister(butter_t *butter, i32 id);
  */
 butter_texture_t *butter_texture_get(butter_t *butter, i32 id);
 
+//
+//
+//
+
+/**
+ * @brief Replace a texture's sampler.
+ * @details Waits for the render thread, then drains submitted GPU work before
+ * updating @c texture->sampler and its descriptor set. The previous sampler is
+ * left for the caller to destroy.
+ *
+ * @param butter The butter context.
+ * @param texture The texture to retune.
+ * @param sampler The new sampler.
+ *
+ * @pre
+ * - @c butter must be a valid butter context.
+ * - @c texture must be a valid texture.
+ * - @c sampler must be a valid sampler.
+ *
+ * @return true when the sampler was installed, false on an invalid argument or
+ * a failed GPU wait.
+ */
+b32 butter_texture_set_sampler(butter_t *butter, butter_texture_t *texture,
+                               vk_sampler_t sampler);
+
 #endif // !BUTTER_TEXTURE_H

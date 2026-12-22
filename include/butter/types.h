@@ -152,6 +152,8 @@ typedef struct {
   vk_sampler_address_mode_t address_mode_w; /**< Addressing along w. */
   f32 max_anisotropy; /**< Anisotropy clamp; 0 or 1 disables anisotropic
                          filtering. */
+  f32 max_lod;        /**< Highest mip LOD sampled; VK_LOD_CLAMP_NONE uses every
+                         available level. */
   b32 compare_enable; /**< Whether the sampler acts as a comparison sampler. */
   vk_compare_op_t
       compare_op; /**< Comparison used when compare_enable is set. */

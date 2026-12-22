@@ -21,6 +21,7 @@
  * - Address mode V: VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE
  * - Address mode W: VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE
  * - Max anisotropy: 0.0f
+ * - Max LOD: VK_LOD_CLAMP_NONE
  * - Compare enable: false
  * - Compare op: VK_COMPARE_OP_NEVER
  *
@@ -43,6 +44,7 @@ butter_sampler_desc_t butter_sampler_desc_linear_clamp(void);
  * - Address mode V: VK_SAMPLER_ADDRESS_MODE_REPEAT
  * - Address mode W: VK_SAMPLER_ADDRESS_MODE_REPEAT
  * - Max anisotropy: 0.0f
+ * - Max LOD: VK_LOD_CLAMP_NONE
  * - Compare enable: false
  * - Compare op: VK_COMPARE_OP_NEVER
  *
@@ -65,6 +67,7 @@ butter_sampler_desc_t butter_sampler_desc_linear_repeat(void);
  * - Address mode V: VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE
  * - Address mode W: VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE
  * - Max anisotropy: 0.0f
+ * - Max LOD: VK_LOD_CLAMP_NONE
  * - Compare enable: false
  * - Compare op: VK_COMPARE_OP_NEVER
  *
@@ -88,6 +91,7 @@ butter_sampler_desc_t butter_sampler_desc_nearest_clamp(void);
  * - Address mode V: VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE
  * - Address mode W: VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE
  * - Max anisotropy: @c max_anisotropy
+ * - Max LOD: VK_LOD_CLAMP_NONE
  * - Compare enable: false
  * - Compare op: VK_COMPARE_OP_NEVER
  *

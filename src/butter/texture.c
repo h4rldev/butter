@@ -1078,3 +1078,22 @@ butter_texture_t *butter_texture_get(butter_t *butter, i32 id) {
   butter_log_warning("Can't get texture: Texture ID not found");
   return null;
 }
+
+b32 butter_texture_set_sampler(butter_t *butter, butter_texture_t *texture,
+                               vk_sampler_t sampler) {
+  if (!butter || !texture || sampler == VK_NULL_HANDLE) {
+    butter_log_error("Invalid arguments");
+    return false;
+  }
+
+  if (!butter_texture_wait_idle(butter)) {
+    butter_log_error("Could not wait for GPU before changing sampler");
+    return false;
+  }
+
+  texture->sampler = sampler;
+  if (texture->descriptor_set.set != VK_NULL_HANDLE)
+    butter_update_descriptor_image(butter, &texture->descriptor_set, 0,
+                                   texture->view, sampler);
+  return true;
+}

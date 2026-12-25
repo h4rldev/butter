@@ -16,11 +16,11 @@
         "rev": "c95b9d31b29d60624660139ff681605a6ec10b39",
         "revCount": 85,
         "type": "git",
-        "url": "ssh://git@codeberg.org/h4rl/bread"
+        "url": "https://codeberg.org/h4rl/bread"
       },
       "original": {
         "type": "git",
-        "url": "ssh://git@codeberg.org/h4rl/bread"
+        "url": "https://codeberg.org/h4rl/bread"
       }
     },
     "conjure": {
@@ -52,11 +52,11 @@
         "rev": "1231fe5af12c71bf52f5f676e513414ad4dd7c23",
         "revCount": 97,
         "type": "git",
-        "url": "ssh://git@codeberg.org/h4rl/conjure"
+        "url": "https://codeberg.org/h4rl/conjure"
       },
       "original": {
         "type": "git",
-        "url": "ssh://git@codeberg.org/h4rl/conjure"
+        "url": "https://codeberg.org/h4rl/conjure"
       }
     },
     "conjure_3": {

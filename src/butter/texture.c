@@ -880,6 +880,7 @@ butter_texture_t *butter_submit_texture_upload(butter_t *butter, u32 width,
   }
 
   butter_upload_t *upload = &butter->upload_queue[tail];
+  *upload = (butter_upload_t){0};
   upload->texture = texture;
   upload->staging_buffer = staging_buffer;
   upload->ready = false;
@@ -968,6 +969,7 @@ void butter_update_texture_region(butter_t *butter, butter_texture_t *texture,
   }
 
   butter_upload_t *upload = &butter->upload_queue[tail];
+  *upload = (butter_upload_t){0};
   upload->texture = texture;
   upload->staging_buffer = staging_buffer;
   upload->offset_x = x;
